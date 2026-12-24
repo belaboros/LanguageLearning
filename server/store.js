@@ -38,7 +38,9 @@ export class Store {
     this.data =
       file && existsSync(file)
         ? JSON.parse(readFileSync(file, 'utf8'))
-        : { players: {}, decks: structuredClone(starterDecks), dailies: {}, points: {} };
+        : { players: {}, decks: [], dailies: {}, points: {} };
+    // Starter lists have no owner. Take them from the code, so older saves get the current ones.
+    this.data.decks = [...structuredClone(starterDecks), ...this.data.decks.filter((d) => d.ownerId)];
   }
 
   changed() {
@@ -154,7 +156,7 @@ export class Store {
   }
 
   saveDeck(existing, fields) {
-    const deck = existing ?? { id: newId() };
+    const deck = existing ?? { id: newId(), addedOn: this.today() };
     Object.assign(deck, fields);
     if (!existing) this.decks.push(deck);
     this.changed();
@@ -170,8 +172,11 @@ export class Store {
     return [...new Set(this.decks.map(courseOf))];
   }
 
-  courseWords(course) {
-    return this.decks.filter((d) => courseOf(d) === course).flatMap((d) => d.words);
+  /** All words for a language pair, or only those from lists added since a date. */
+  courseWords(course, since = '') {
+    return this.decks
+      .filter((d) => courseOf(d) === course && (d.addedOn ?? '') >= since)
+      .flatMap((d) => d.words);
   }
 
   // Daily challenges, stored under "date|course"

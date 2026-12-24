@@ -21,8 +21,8 @@ export function speak(text, lang) {
     return;
   }
   synth.cancel();
-  // "car / automobile" is read without the slash.
-  const utterance = new SpeechSynthesisUtterance(text.replace(/\//g, ', '));
+  // "lo(s) / la(s)" is read as "los, las".
+  const utterance = new SpeechSynthesisUtterance(text.replace(/[()]/g, '').replace(/([.!?])\s*\/\s*/g, '$1 ').replace(/\s*\/\s*/g, ', '));
   utterance.voice = voice;
   utterance.lang = voice.lang;
   utterance.rate = 0.9;

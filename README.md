@@ -22,11 +22,22 @@ To try multiplayer alone, open a second player in a private browser window. Two 
 - **Live rooms** for 2 to 8 players, joined with a 4-letter code or a link:
   - *Race:* same question for everyone, and faster right answers score more.
   - *Team:* clear one board together. One player picks a word, and a different player has to find its meaning.
-- **Word lists:** paste from the clipboard, or open or drop a `.txt`, `.csv` or `.tsv` file, one pair per line. Everyone can play with every list; only the person who added a list can change it.
+- **Languages:** Spanish, German and English from Hungarian, and Spanish and German from English, each with a starter list. Lists in other languages can be added too.
+- **Word lists:** paste your school words from the clipboard, or open or drop a `.txt`, `.csv` or `.tsv` file, one pair per line. Bullets are removed. Everyone can play with every list; only the person who added a list can change it.
 - **Pronunciation** after each solved task, using the voices installed on the device.
 - **Points, levels, streaks, badges,** and a weekly and all-time ranking.
 
-Today's challenge is fixed when someone first opens it, so words added later appear from tomorrow.
+Up to 7 of the 10 daily questions come from lists added in the last week. Today's challenge is fixed when the first player starts it, so words added after that appear from tomorrow.
+
+### How word lists are read
+
+Typed answers allow for the way teachers write lists:
+
+| In the list | Accepted answers include |
+|---|---|
+| `Pase por (la) caja.` | pase por la caja, pase por caja |
+| `Tenga la vuelta / el cambio.` | tenga la vuelta, tenga el cambio |
+| `Aquí lo(s)/la(s) tiene.` | aquí lo tiene, aquí las tiene |
 
 ## Settings
 

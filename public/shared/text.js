@@ -21,16 +21,48 @@ export function stripAccents(text) {
     .normalize('NFC');
 }
 
-/** "car / automobile" accepts the full text or either alternative. */
-function alternatives(solution) {
-  return [solution, ...solution.split('/')].map(normalize).filter(Boolean);
+const MAX_VARIANTS = 500;
+
+/** Replace every item with the results of `expand`, with a limit so odd input can't grow forever. */
+const expandAll = (items, expand) => [...new Set(items.flatMap(expand))].slice(0, MAX_VARIANTS);
+
+/** "lo(s)" can be "los" or "lo", and "por (la) caja" can be "por la caja" or "por caja". */
+function withOptionalParts(text) {
+  let variants = [text];
+  while (variants.some((v) => /\([^()]*\)/.test(v))) {
+    variants = expandAll(variants, (v) => [v.replace(/\(([^()]*)\)/, '$1'), v.replace(/\([^()]*\)/, '')]);
+  }
+  return variants;
+}
+
+/** "Mennyit kérsz/kér" is the same sentence with either word. */
+function withWordChoices(text) {
+  return text
+    .split(/\s+/)
+    .reduce((starts, word) => expandAll(starts, (s) => word.split('/').map((w) => `${s} ${w}`)), ['']);
+}
+
+/**
+ * "Tenga la vuelta / el cambio" is two phrases. The second may leave out the beginning they share,
+ * so "Tenga el cambio" has to be accepted too.
+ */
+function withPhraseChoices(text) {
+  const [first, ...others] = text.split(/\s+\/\s+/);
+  const start = first.split(/\s+/);
+  return [first, ...others.flatMap((other) => start.map((_, n) => [...start.slice(0, n), other].join(' ')))];
+}
+
+/** Everything a student may type for a solution written the way teachers write word lists. */
+function acceptedAnswers(solution) {
+  const variants = expandAll(withOptionalParts(solution), withPhraseChoices);
+  return [solution, ...solution.split('/'), ...expandAll(variants, withWordChoices)].map(normalize).filter(Boolean);
 }
 
 /** Compare a typed answer with the accepted solutions: 'exact', 'accent' (only accents differ) or 'wrong'. */
 export function checkTyped(answer, solutions) {
   const given = normalize(answer);
   if (!given) return 'wrong';
-  const accepted = solutions.flatMap(alternatives);
+  const accepted = solutions.flatMap(acceptedAnswers);
   if (accepted.includes(given)) return 'exact';
   const plain = stripAccents(given);
   return accepted.some((a) => stripAccents(a) === plain) ? 'accent' : 'wrong';
@@ -38,11 +70,30 @@ export function checkTyped(answer, solutions) {
 
 export const LIMITS = { words: 500, text: 120, title: 60 };
 
+// Bullets as Word, PDFs and web pages put them on the clipboard. Word's round bullet is a plain "o" and a tab.
+const BULLET = /^\s*(?:[·•●○◦▪▫■□‣⁃∙➢➤✓\uF0A7\uF0B7\uF0D8§*–—-]\s+|[·•●○◦▪▫■□‣⁃∙\uF0A7\uF0B7\uF0D8]|o\t\s*)/u;
+
+/** Remove list bullets and invisible characters, and drop empty lines. */
+export function cleanList(text) {
+  return String(text)
+    .replace(/[\uFEFF\u200B\u00AD]/g, '')
+    .split(/\r\n|[\r\n\u2028\v]/)
+    .map((line) => line.replace(BULLET, '').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
 // Tried in this order; the first one that splits the most lines wins.
-const SEPARATORS = ['\t', ';', '=', '|', ' – ', ' — ', ' - ', ':', ','];
+const DASH = 'dash';
+const SEPARATORS = ['\t', ';', '=', '|', DASH, ':', ','];
 
 /** Split one line on a separator, honouring "quoted" CSV cells. */
 function splitLine(line, separator) {
+  if (separator === DASH) {
+    // Only a dash with spaces around it separates, so "e-mail" stays whole. Later dashes belong to the meaning.
+    const dash = line.match(/\s+[–—-]\s+/);
+    return dash ? [line.slice(0, dash.index), line.slice(dash.index + dash[0].length)] : [line];
+  }
   const cells = [];
   let cell = '';
   let quoted = false;
@@ -71,10 +122,7 @@ function splitLine(line, separator) {
  * Returns the pairs plus the lines that could not be read, so the user can fix them.
  */
 export function parseWordList(text) {
-  const lines = String(text)
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .filter((line) => line.trim());
+  const lines = cleanList(text).split('\n').filter(Boolean);
 
   const isPair = (cells) => Boolean(cells[0] && cells[1]);
   let rows = lines.map((line) => [line]);

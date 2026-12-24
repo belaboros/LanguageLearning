@@ -144,6 +144,7 @@ textarea { resize: vertical; line-height: 1.6; }
 .preview { display: grid; gap: 0.5rem; justify-items: start; }
 .preview:empty { display: none; }
 .preview table { border-collapse: collapse; width: 100%; }
+.preview th { text-align: left; font-size: 0.875rem; color: var(--soft); padding: 0.2rem 0.6rem; }
 .preview td { width: 50%; padding: 0.35rem 0.6rem; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .warning { color: var(--red); overflow-wrap: anywhere; }
 

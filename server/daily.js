@@ -1,30 +1,39 @@
 // The daily challenge: the same questions for everyone, one attempt each, marked by the server.
-import { buildQuestion, isPlayable, pickDistinct, seededRandom } from '../public/shared/quiz.js';
+import { buildQuestion, isPlayable, pickDistinct, seededRandom, shuffle } from '../public/shared/quiz.js';
 import { checkTyped } from '../public/shared/text.js';
+import { shiftDate } from './store.js';
 
 const QUESTION_COUNT = 10;
+// Lists added in the last week, such as today's school words, fill up to this many questions.
+const RECENT_COUNT = 7;
+const RECENT_DAYS = 7;
 const TYPES = ['meaning', 'word', 'meaning', 'type', 'word'];
 const POINTS_PER_ANSWER = 10;
 const PERFECT_BONUS = 20;
 
-/** Today's challenge. It is fixed on first use, so lists added later count from tomorrow. */
-function getOrCreate(store, course) {
+/**
+ * Today's challenge. It is only saved, and so fixed, when the first player starts it.
+ * Until then, newly added school words can still get in.
+ */
+function todaysChallenge(store, course) {
   const existing = store.daily(course);
   if (existing) return existing;
   const pool = store.courseWords(course);
   if (!isPlayable(pool)) return null;
   const random = seededRandom(`${store.today()}|${course}`);
-  const questions = pickDistinct(pool, QUESTION_COUNT, random).map((word, i) =>
+  const recent = store.courseWords(course, shiftDate(store.today(), 1 - RECENT_DAYS));
+  const words = pickDistinct(pool, QUESTION_COUNT, random, pickDistinct(recent, RECENT_COUNT, random));
+  const questions = shuffle(words, random).map((word, i) =>
     buildQuestion(word, pool, TYPES[i % TYPES.length], random),
   );
-  return store.saveDaily(course, { questions, attempts: {} });
+  return { questions, attempts: {} };
 }
 
 const scoreOf = (attempt) => attempt.results.filter((r) => r.correct).length;
 
 /** What a player may see: questions without their solutions, and today's finished results. */
 export function dailyView(store, course, player) {
-  const daily = getOrCreate(store, course);
+  const daily = todaysChallenge(store, course);
   if (!daily) return null;
   const attempt = daily.attempts[player.id];
   const ranking = Object.entries(daily.attempts)
@@ -51,11 +60,11 @@ export function dailyView(store, course, player) {
 }
 
 export function startDaily(store, course, player) {
-  const daily = getOrCreate(store, course);
+  const daily = todaysChallenge(store, course);
   if (!daily) return null;
   if (!daily.attempts[player.id]) {
+    store.saveDaily(course, daily);
     daily.attempts[player.id] = { startedAt: Date.now(), finishedAt: null, results: [], points: 0 };
-    store.changed();
   }
   return dailyView(store, course, player);
 }

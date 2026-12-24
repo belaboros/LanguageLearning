@@ -39,6 +39,7 @@ export async function homeView(root, _params, reload) {
       'div',
       { class: 'tiles' },
       tile('#/daily', daily?.finished ? '✅' : '📅', "Today's challenge", dailyText, 'wide accent'),
+      tile('#/words/new', '🎒', "Add today's school words", 'Paste them or open a file', 'wide'),
       tile('#/practice', '🎯', 'Practice', 'Four solo games'),
       tile('#/live', '⚡', 'Play live', 'Race or team up'),
       tile('#/words', '🗂️', 'Word lists', `${courseDecks().length} for this language`),

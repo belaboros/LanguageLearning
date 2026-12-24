@@ -1,30 +1,41 @@
-// Word lists that are there on the first start, so the app can be tried right away.
-const deck = (id, title, foreignLang, pairs) => ({
-  id,
+// Word lists that come with the app, so every supported language pair can be tried right away.
+const everyday = [
+  // Spanish, German, English, Hungarian
+  ['la manzana', 'der Apfel', 'the apple', 'az alma'],
+  ['el pan', 'das Brot', 'the bread', 'a kenyér'],
+  ['el agua', 'das Wasser', 'the water', 'a víz'],
+  ['la escuela', 'die Schule', 'the school', 'az iskola'],
+  ['el amigo', 'der Freund', 'the friend', 'a barát'],
+  ['el libro', 'das Buch', 'the book', 'a könyv'],
+  ['la ventana', 'das Fenster', 'the window', 'az ablak'],
+  ['la puerta', 'die Tür', 'the door', 'az ajtó'],
+  ['la llave', 'der Schlüssel', 'the key', 'a kulcs'],
+  ['la calle', 'die Straße', 'the street', 'az utca'],
+  ['hoy', 'heute', 'today', 'ma'],
+  ['mañana', 'morgen', 'tomorrow', 'holnap'],
+  ['ayer', 'gestern', 'yesterday', 'tegnap'],
+  ['rápido', 'schnell', 'fast', 'gyors'],
+  ['lento', 'langsam', 'slow', 'lassú'],
+  ['aprender', 'lernen', 'to learn', 'tanulni'],
+  ['jugar', 'spielen', 'to play', 'játszani'],
+  ['dormir', 'schlafen', 'to sleep', 'aludni'],
+  ['Buenos días', 'Guten Morgen', 'Good morning', 'Jó reggelt'],
+  ['¿Cómo estás?', 'Wie geht es dir?', 'How are you?', 'Hogy vagy?'],
+].map(([es, de, en, hu]) => ({ es, de, en, hu }));
+
+const deck = (title, foreignLang, nativeLang) => ({
+  id: `starter-${foreignLang}-${nativeLang}`,
   title,
   foreignLang,
-  nativeLang: 'en',
+  nativeLang,
   ownerId: null,
-  words: pairs.map(([foreign, native]) => ({ foreign, native })),
+  words: everyday.map((word) => ({ foreign: word[foreignLang], native: word[nativeLang] })),
 });
 
 export const starterDecks = [
-  deck('starter-de', 'Everyday German', 'de', [
-    ['der Apfel', 'the apple'], ['das Brot', 'the bread'], ['das Wasser', 'the water'],
-    ['die Schule', 'the school'], ['der Freund', 'the friend'], ['das Buch', 'the book'],
-    ['das Fenster', 'the window'], ['die Tür', 'the door'], ['der Schlüssel', 'the key'],
-    ['die Straße', 'the street'], ['heute', 'today'], ['morgen', 'tomorrow'],
-    ['gestern', 'yesterday'], ['schnell', 'fast'], ['langsam', 'slow'],
-    ['lernen', 'to learn'], ['spielen', 'to play'], ['schlafen', 'to sleep'],
-    ['Guten Morgen', 'Good morning'], ['Wie geht es dir?', 'How are you?'],
-  ]),
-  deck('starter-es', 'Everyday Spanish', 'es', [
-    ['la manzana', 'the apple'], ['el pan', 'the bread'], ['el agua', 'the water'],
-    ['la escuela', 'the school'], ['el amigo', 'the friend'], ['el libro', 'the book'],
-    ['la ventana', 'the window'], ['la puerta', 'the door'], ['la llave', 'the key'],
-    ['la calle', 'the street'], ['hoy', 'today'], ['mañana', 'tomorrow'],
-    ['ayer', 'yesterday'], ['rápido', 'fast'], ['lento', 'slow'],
-    ['aprender', 'to learn'], ['jugar', 'to play'], ['dormir', 'to sleep'],
-    ['Buenos días', 'Good morning'], ['¿Cómo estás?', 'How are you?'],
-  ]),
+  deck('Everyday Spanish', 'es', 'hu'),
+  deck('Everyday German', 'de', 'hu'),
+  deck('Everyday English', 'en', 'hu'),
+  deck('Everyday Spanish', 'es', 'en'),
+  deck('Everyday German', 'de', 'en'),
 ];

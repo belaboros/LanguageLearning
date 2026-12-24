@@ -1,5 +1,5 @@
 import { api, currentCourse, state } from '../api.js';
-import { LIMITS, parseWordList } from '../shared/text.js';
+import { cleanList, LIMITS, parseWordList } from '../shared/text.js';
 import { attempt, button, field, h, langName, languageOptions, select, splitCourse, toast } from '../ui.js';
 import { wordRows } from './daily.js';
 
@@ -47,11 +47,22 @@ function detail(root, deck) {
       location.hash = '#/words';
     });
   }, 'danger');
+  const practise = () =>
+    attempt(async () => {
+      await api('PATCH', '/me', { course: `${deck.foreignLang}|${deck.nativeLang}` });
+      location.hash = `#/practice/${deck.id}`;
+    });
   root.append(
     h('a', { class: 'back', href: '#/words' }, '← Word lists'),
     h('h1', {}, deck.title),
     h('p', {}, `${langName(deck.foreignLang)} → ${langName(deck.nativeLang)} · ${deck.words.length} words`),
-    own && h('div', { class: 'row start' }, h('a', { class: 'btn', href: `#/words/edit/${deck.id}` }, 'Edit'), remove) || '',
+    h(
+      'div',
+      { class: 'row start' },
+      button('🎯 Practise these words', practise, 'primary'),
+      own && h('a', { class: 'btn', href: `#/words/edit/${deck.id}` }, 'Edit'),
+      own && remove,
+    ),
     wordRows(deck.words, deck.foreignLang),
   );
 }
@@ -71,17 +82,22 @@ async function readTextFile(file) {
   }
 }
 
+const schoolTitle = () => `School words, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`;
+
 function editor(root, deck) {
-  const course = splitCourse(currentCourse() ?? 'de|en');
-  const title = h('input', { maxlength: LIMITS.title, required: true, value: deck?.title ?? '', placeholder: 'Unit 3: At the station' });
-  const foreignLang = select(languageOptions, deck?.foreignLang ?? course.foreignLang);
-  const nativeLang = select(languageOptions, deck?.nativeLang ?? course.nativeLang);
+  const course = splitCourse(currentCourse() ?? 'es|hu');
+  const title = h('input', { maxlength: LIMITS.title, required: true, value: deck?.title ?? schoolTitle() });
+  const foreignLang = select(languageOptions, deck?.foreignLang ?? course.foreignLang, () => preview());
+  const nativeLang = select(languageOptions, deck?.nativeLang ?? course.nativeLang, () => preview());
   const list = h('textarea', {
     rows: 10,
     spellcheck: 'false',
-    placeholder: 'der Bahnhof - the station\nder Zug - the train',
+    placeholder: 'queso manchego – manchego sajt\nen total – összesen',
     value: deck?.words.map((w) => `${w.foreign}\t${w.native}`).join('\n') ?? '',
-    oninput: preview,
+    oninput: (event) => {
+      if (event.inputType === 'insertFromPaste') list.value = cleanList(list.value);
+      preview();
+    },
   });
   const result = h('div', { class: 'preview', 'aria-live': 'polite' });
   let parsed;
@@ -93,7 +109,7 @@ function editor(root, deck) {
     result.replaceChildren(
       h('p', {}, h('strong', {}, `${words.length} ${words.length === 1 ? 'word' : 'words'} found`)),
       words.length
-        ? h('table', {}, h('tbody', {}, words.slice(0, 5).map((w) => h('tr', {}, h('td', {}, w.foreign), h('td', {}, w.native)))))
+        ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, langName(foreignLang.value)), h('th', {}, langName(nativeLang.value)))), h('tbody', {}, words.slice(0, 5).map((w) => h('tr', {}, h('td', {}, w.foreign), h('td', {}, w.native)))))
         : '',
       words.length > 5 ? h('small', {}, `and ${words.length - 5} more`) : '',
       words.length ? button('⇄ Swap the two sides', swap, 'quiet') : '',
@@ -107,8 +123,8 @@ function editor(root, deck) {
   }
 
   function fill(text, name) {
-    list.value = text;
-    if (name && !title.value) title.value = name.slice(0, LIMITS.title);
+    list.value = cleanList(text);
+    if (name && title.value === schoolTitle()) title.value = name.slice(0, LIMITS.title);
     preview();
   }
 
@@ -169,7 +185,7 @@ function editor(root, deck) {
       field('Name', title),
       h('div', { class: 'two' }, field('Language to learn', foreignLang), field('Language you know', nativeLang)),
       h('div', { class: 'row start' }, button('📋 Paste from clipboard', paste), h('label', { class: 'btn' }, '📄 Open a file', file)),
-      field('Words', list, 'One pair per line: the word to learn first, then its meaning. Separate them with a tab, dash, semicolon, comma or equals sign.'),
+      field('Words', list, 'One pair per line: the word to learn first, then its meaning. Bullets are removed. Separate the two with a dash, tab, semicolon, comma or equals sign.'),
       result,
       h('button', { class: 'btn primary', type: 'submit' }, 'Save list'),
     ),

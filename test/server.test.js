@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import WebSocket from 'ws';
 import { createApp } from '../server/app.js';
+import { starterDecks } from '../server/starter-decks.js';
 import { Store, weekStart } from '../server/store.js';
 
 let today, store, app, base;
-const COURSE = 'de|en';
+const COURSE = 'es|hu';
 
 before(async () => {
   store = new Store(null, { today: () => today });
@@ -54,6 +55,30 @@ test('daily: same questions for all, no solutions sent, one attempt, points and 
   assert.equal((await me(b)).points, 70);
   const { ranking } = (await call(a.token, 'GET', `/api/daily?course=${encodeURIComponent(COURSE)}`)).body;
   assert.deepEqual(ranking.map((r) => [r.name, r.score]), [['Ann', 10], ['Ben', 7]]);
+});
+
+test('daily: school words added before the first start get in, later ones wait until tomorrow', async () => {
+  today = '2026-04-01';
+  const p = await signUp('Ida');
+  const course = 'en|hu';
+  const list = (prefix) => ({
+    title: prefix, foreignLang: 'en', nativeLang: 'hu',
+    words: Array.from({ length: 12 }, (_, i) => ({ foreign: `${prefix} ${i}`, native: `${prefix}hu ${i}` })),
+  });
+  const count = (prefix) => store.daily(course).questions.filter((q) => q.foreign.startsWith(prefix)).length;
+  await call(p.token, 'GET', `/api/daily?course=${encodeURIComponent(course)}`); // only looking
+  const { body: early } = await call(p.token, 'POST', '/api/decks', list('early'));
+  await call(p.token, 'POST', '/api/daily/start', { course });
+  const { body: late } = await call(p.token, 'POST', '/api/decks', list('late'));
+  await call(p.token, 'POST', '/api/daily/start', { course });
+  assert.equal(store.daily(course).questions.length, 10);
+  assert.ok(count('early') >= 7);
+  assert.equal(count('late'), 0);
+  store.deleteDeck(early.id);
+  today = '2026-04-02';
+  await call(p.token, 'POST', '/api/daily/start', { course });
+  assert.ok(count('late') >= 7);
+  store.deleteDeck(late.id);
 });
 
 test('streak grows on consecutive days and ends after a missed day', async () => {
@@ -109,7 +134,13 @@ test('data survives a restart', () => {
     const player = first.createPlayer({ name: 'Gil', avatar: '🐸' });
     first.flush();
     assert.ok(existsSync(file));
-    assert.equal(new Store(file).playerByToken(player.token).name, 'Gil');
+    first.saveDeck(null, { title: 'Mine', foreignLang: 'fr', nativeLang: 'en', ownerId: player.id, words: [] });
+    first.data.decks.push({ id: 'old-starter', ownerId: null, words: [] });
+    first.flush();
+    const second = new Store(file);
+    assert.equal(second.playerByToken(player.token).name, 'Gil');
+    // Own lists are kept; starter lists always match the current version of the app.
+    assert.deepEqual(second.decks.map((d) => d.title), [...starterDecks.map((d) => d.title), 'Mine']);
   } finally {
     rmSync(dir, { recursive: true });
   }
@@ -154,7 +185,7 @@ async function openRoom(mode) {
   return { players, host, guest };
 }
 
-const DECK = () => store.deck('starter-de').words;
+const DECK = () => store.deck('starter-es-hu').words;
 const solve = (race) => {
   const [from, to] = race.type === 'meaning' ? ['foreign', 'native'] : ['native', 'foreign'];
   return DECK().find((w) => w[from] === race.prompt)[to];

@@ -14,10 +14,10 @@ const GAMES = [
   { id: 'pairs', icon: '🃏', name: 'Find the pairs', text: 'Match words with meanings' },
 ];
 
-export function practiceView(root) {
+export function practiceView(root, [listId]) {
   const decks = courseDecks();
   const { foreignLang, nativeLang } = splitCourse(currentCourse());
-  let deckId = 'all';
+  let deckId = decks.some((d) => d.id === listId) ? listId : 'all';
 
   function menu() {
     root.replaceChildren(

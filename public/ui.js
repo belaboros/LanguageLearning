@@ -95,13 +95,16 @@ export const TASKS = {
   type: 'Type the word',
 };
 
-const LANGUAGES = [
-  'ar', 'bg', 'zh', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'he', 'hi', 'hu', 'id', 'ga', 'it',
-  'ja', 'ko', 'la', 'lv', 'lt', 'no', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl', 'es', 'sv', 'tr', 'uk', 'vi',
+// The languages this app is mainly for come first in the menus.
+const MAIN_LANGUAGES = ['de', 'en', 'es', 'hu'];
+const OTHER_LANGUAGES = [
+  'ar', 'bg', 'zh', 'hr', 'cs', 'da', 'nl', 'et', 'fi', 'fr', 'el', 'he', 'hi', 'id', 'ga', 'it',
+  'ja', 'ko', 'la', 'lv', 'lt', 'no', 'pl', 'pt', 'ro', 'ru', 'sr', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi',
 ];
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
 export const langName = (code) => languageNames.of(code);
-export const languageOptions = LANGUAGES.map((code) => [code, langName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
+const byName = (codes) => codes.map((code) => [code, langName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
+export const languageOptions = [...byName(MAIN_LANGUAGES), ...byName(OTHER_LANGUAGES)];
 export const splitCourse = (course) => {
   const [foreignLang, nativeLang] = course.split('|');
   return { foreignLang, nativeLang };

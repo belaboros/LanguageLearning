@@ -22,13 +22,15 @@ export function shuffle(items, random = Math.random) {
   return out;
 }
 
-/** Up to `count` random words in which no word and no meaning appears twice. */
-export function pickDistinct(pool, count, random = Math.random) {
-  const used = new Set();
-  const picked = [];
+const wordKeys = (word) => [`f:${normalize(word.foreign)}`, `n:${normalize(word.native)}`];
+
+/** Up to `count` random words in which no word and no meaning appears twice, beginning with `first`. */
+export function pickDistinct(pool, count, random = Math.random, first = []) {
+  const picked = [...first];
+  const used = new Set(first.flatMap(wordKeys));
   for (const word of shuffle(pool, random)) {
     if (picked.length === count) break;
-    const keys = [`f:${normalize(word.foreign)}`, `n:${normalize(word.native)}`];
+    const keys = wordKeys(word);
     if (keys.some((k) => used.has(k))) continue;
     keys.forEach((k) => used.add(k));
     picked.push(word);
