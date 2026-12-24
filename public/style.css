@@ -148,6 +148,27 @@ textarea { resize: vertical; line-height: 1.6; }
 .preview td { width: 50%; padding: 0.35rem 0.6rem; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .warning { color: var(--red); overflow-wrap: anywhere; }
 
+/* The table of everyone's lists; on phones each row becomes a small card */
+.uploads { width: 100%; border-spacing: 0; padding: 0.4rem 0.8rem; }
+.uploads th { text-align: left; font-size: 0.875rem; color: var(--soft); }
+.uploads th, .uploads td { padding: 0.5rem 0.4rem; overflow-wrap: anywhere; }
+.uploads tbody td { border-top: 1px solid var(--line); }
+.uploads .title a { font-weight: 700; }
+.uploads .title small { display: block; }
+.uploads .action { text-align: right; }
+.btn.small { min-height: 44px; padding: 0.3rem 0.8rem; }
+@media (max-width: 40rem) {
+  .uploads { display: block; padding: 0; background: none; border: 0; }
+  .uploads thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .uploads tbody { display: grid; gap: 0.75rem; }
+  .uploads tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; }
+  .uploads tbody td { padding: 0; border: 0; }
+  .uploads td[data-label]::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--soft); }
+  .uploads .title { order: -1; }
+  .uploads .title, .uploads .action { grid-column: 1 / -1; }
+  .uploads .action .btn { width: 100%; }
+}
+
 /* Live and pairs */
 .code { font-size: 3rem; font-weight: 800; letter-spacing: 0.25em; margin-right: -0.25em; line-height: 1; }
 .code-input { text-transform: uppercase; letter-spacing: 0.2em; font-weight: 700; }

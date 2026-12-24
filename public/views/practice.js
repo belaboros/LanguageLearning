@@ -22,7 +22,7 @@ export function practiceView(root, [listId]) {
   function menu() {
     root.replaceChildren(
       h('h1', {}, 'Practice'),
-      field('Words from', select([['all', `All ${langName(foreignLang)} lists`], ...decks.map((d) => [d.id, d.title])], deckId, (v) => (deckId = v))),
+      field('Words from', select([['all', `All ${langName(foreignLang)} lists`], ...decks.map((d) => [d.id, d.owner ? `${d.title} (${d.owner})` : d.title])], deckId, (v) => (deckId = v))),
       h(
         'div',
         { class: 'tiles' },

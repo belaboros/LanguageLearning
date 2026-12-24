@@ -23,7 +23,7 @@ To try multiplayer alone, open a second player in a private browser window. Two 
   - *Race:* same question for everyone, and faster right answers score more.
   - *Team:* clear one board together. One player picks a word, and a different player has to find its meaning.
 - **Languages:** Spanish, German and English from Hungarian, and Spanish and German from English, each with a starter list. Lists in other languages can be added too.
-- **Word lists:** paste your school words from the clipboard, or open or drop a `.txt`, `.csv` or `.tsv` file, one pair per line. Bullets are removed. Everyone can play with every list; only the person who added a list can change it.
+- **Word lists:** paste your school words from the clipboard, or open or drop a `.txt`, `.csv` or `.tsv` file, one pair per line. Bullets are removed. The Words screen shows everyone's lists with date, name, languages and title, and anyone can practise any of them. Only the person who added a list can change it.
 - **Pronunciation** after each solved task, using the voices installed on the device.
 - **Points, levels, streaks, badges,** and a weekly and all-time ranking.
 

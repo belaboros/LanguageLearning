@@ -1,6 +1,6 @@
 import { api, currentCourse, state } from '../api.js';
 import { cleanList, LIMITS, parseWordList } from '../shared/text.js';
-import { attempt, button, field, h, langName, languageOptions, select, splitCourse, toast } from '../ui.js';
+import { attempt, button, courseName, field, h, langName, languageOptions, select, splitCourse, toast } from '../ui.js';
 import { wordRows } from './daily.js';
 
 export function wordsView(root, [page, id]) {
@@ -11,24 +11,76 @@ export function wordsView(root, [page, id]) {
   return overview(root);
 }
 
+/** Switch to the list's languages and open the solo games with it selected. */
+const practise = (deck) =>
+  attempt(async () => {
+    await api('PATCH', '/me', { course: courseOf(deck) });
+    location.hash = `#/practice/${deck.id}`;
+  });
+
+const courseOf = (deck) => `${deck.foreignLang}|${deck.nativeLang}`;
+
+const formatDate = (key) => {
+  if (!key) return '–'; // lists saved before dates were recorded
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
 function overview(root) {
+  // Newest first; lists from the same day stay in the order they were added, latest on top.
+  const uploads = state.decks
+    .filter((d) => d.ownerId)
+    .reverse()
+    .sort((a, b) => (b.addedOn ?? '').localeCompare(a.addedOn ?? ''));
+  const starters = state.decks.filter((d) => !d.ownerId);
+  const courses = [...new Set(uploads.map(courseOf))];
+  const table = h('div', {});
+
+  const cell = (label, ...content) => h('td', { 'data-label': label }, ...content);
+  const row = (deck) =>
+    h(
+      'tr',
+      {},
+      cell('Date', formatDate(deck.addedOn)),
+      cell('Added by', deck.owner ?? '–', deck.ownerId === state.me.id && ' (you)'),
+      cell('Learn', langName(deck.foreignLang)),
+      cell('From', langName(deck.nativeLang)),
+      h('td', { class: 'title' }, h('a', { href: `#/words/list/${deck.id}` }, deck.title), h('small', {}, ` ${deck.words.length} words`)),
+      h('td', { class: 'action' }, button('Practise', () => practise(deck), 'small', { 'aria-label': `Practise ${deck.title}` })),
+    );
+
+  function draw(course) {
+    const rows = uploads.filter((d) => course === 'all' || courseOf(d) === course);
+    table.replaceChildren(
+      h(
+        'table',
+        { class: 'uploads card' },
+        h('thead', {}, h('tr', {}, ['Date', 'Added by', 'Learn', 'From', 'Title', ''].map((label) => h('th', { scope: 'col' }, label)))),
+        h('tbody', {}, rows.map(row)),
+      ),
+    );
+  }
+  draw('all');
+
   root.append(
     h('h1', {}, 'Word lists'),
     h('a', { class: 'btn primary', href: '#/words/new' }, '＋ Add a word list'),
+    h('h2', {}, 'From you and your classmates'),
+    courses.length > 1 ? field('Show', select([['all', 'All languages'], ...courses.map((c) => [c, courseName(c)])], 'all', draw)) : '',
+    uploads.length ? table : h('p', { class: 'card empty' }, 'Nobody has added a list yet. Be the first!'),
+    h('h2', {}, 'Starter lists'),
     h(
       'div',
       { class: 'decks' },
-      state.decks.map((d) =>
+      starters.map((d) =>
         h(
           'a',
           { class: 'card deck', href: `#/words/list/${d.id}` },
           h('strong', {}, d.title),
-          h('small', {}, `${langName(d.foreignLang)} → ${langName(d.nativeLang)} · ${d.words.length} words`),
-          h('small', {}, d.owner ? `Added by ${d.owner}` : 'Starter list'),
+          h('small', {}, `${langName(d.foreignLang)} from ${langName(d.nativeLang)} · ${d.words.length} words`),
         ),
       ),
     ),
-    h('p', { class: 'note' }, 'Everyone can play with every list.'),
   );
 }
 
@@ -47,19 +99,15 @@ function detail(root, deck) {
       location.hash = '#/words';
     });
   }, 'danger');
-  const practise = () =>
-    attempt(async () => {
-      await api('PATCH', '/me', { course: `${deck.foreignLang}|${deck.nativeLang}` });
-      location.hash = `#/practice/${deck.id}`;
-    });
   root.append(
     h('a', { class: 'back', href: '#/words' }, '← Word lists'),
     h('h1', {}, deck.title),
-    h('p', {}, `${langName(deck.foreignLang)} → ${langName(deck.nativeLang)} · ${deck.words.length} words`),
+    h('p', {}, `${langName(deck.foreignLang)} from ${langName(deck.nativeLang)} · ${deck.words.length} words`),
+    deck.ownerId ? h('p', { class: 'note' }, `Added by ${deck.owner ?? 'a former player'}${deck.addedOn ? ` on ${formatDate(deck.addedOn)}` : ''}`) : '',
     h(
       'div',
       { class: 'row start' },
-      button('🎯 Practise these words', practise, 'primary'),
+      button('🎯 Practise these words', () => practise(deck), 'primary'),
       own && h('a', { class: 'btn', href: `#/words/edit/${deck.id}` }, 'Edit'),
       own && remove,
     ),
@@ -161,7 +209,7 @@ function editor(root, deck) {
       const fields = { title: title.value, foreignLang: foreignLang.value, nativeLang: nativeLang.value, words: parsed.words };
       const saved = deck ? await api('PUT', `/decks?id=${deck.id}`, fields) : await api('POST', '/decks', fields);
       // Switch to the language of the new list, so it shows up in the games right away.
-      await api('PATCH', '/me', { course: `${saved.foreignLang}|${saved.nativeLang}` });
+      await api('PATCH', '/me', { course: courseOf(saved) });
       toast(`Saved ${saved.words.length} words.`);
       location.hash = `#/words/list/${saved.id}`;
     });

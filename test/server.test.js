@@ -115,6 +115,9 @@ test('word lists: validation and ownership', async () => {
   const deck = { title: 'Numbers', foreignLang: 'fr', nativeLang: 'en', words };
   assert.equal((await call(a.token, 'POST', '/api/decks', { ...deck, words: words.slice(1) })).status, 400);
   const { body } = await call(a.token, 'POST', '/api/decks', deck);
+  // Classmates see who added the list and when, and get its words to practise with.
+  const shared = (await call(b.token, 'GET', '/api/state')).body.decks.find((d) => d.id === body.id);
+  assert.deepEqual([shared.owner, shared.addedOn, shared.title, shared.words.length], ['Eve', today, 'Numbers', 4]);
   assert.equal((await call(b.token, 'DELETE', `/api/decks?id=${body.id}`)).status, 403);
   assert.equal((await call(a.token, 'PUT', `/api/decks?id=${body.id}`, { ...deck, title: 'New' })).body.title, 'New');
   assert.equal((await call(a.token, 'DELETE', `/api/decks?id=${body.id}`)).status, 200);
