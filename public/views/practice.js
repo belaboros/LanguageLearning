@@ -39,14 +39,14 @@ export function practiceView(root, [listId]) {
         }),
       ),
       ...(state.offline
-        ? [h('p', { class: 'note' }, 'Offline practice gives no points.')]
+        ? [h('p', { class: 'note' }, 'Practice in this local copy gives no points. Add your own words under Words.')]
         : [
             h('p', { class: 'note' }, 'Every right answer is one point, up to 50 a day.'),
             h(
               'section',
               { class: 'card stack' },
               h('h2', {}, 'Practise without internet'),
-              h('p', {}, 'Download these games with all word lists as one file, and open it in the browser on your computer. Points are only counted here, not in the file.'),
+              h('p', {}, 'Download these games with the starter lists as one file, and open it in the browser on your computer. You can paste your own words into it. It gives no points.'),
               button('Download for local practice', () => attempt(downloadPractice)),
             ),
           ]),

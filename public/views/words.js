@@ -42,7 +42,7 @@ function overview(root) {
       'tr',
       {},
       cell('Date', formatDate(deck.addedOn)),
-      cell('Added by', deck.owner ?? '–', deck.ownerId === state.me.id && ' (you)'),
+      cell('Added by', deck.owner ?? '–', deck.ownerId === state.me.id && !state.offline && ' (you)'),
       cell('Learn', langName(deck.foreignLang)),
       cell('From', langName(deck.nativeLang)),
       h('td', { class: 'title' }, h('a', { href: `#/words/list/${deck.id}` }, deck.title), h('small', {}, ` ${deck.words.length} words`)),
@@ -65,9 +65,9 @@ function overview(root) {
   root.append(
     h('h1', {}, 'Word lists'),
     h('a', { class: 'btn primary', href: '#/words/new' }, '＋ Add a word list'),
-    h('h2', {}, 'From you and your classmates'),
+    h('h2', {}, state.offline ? 'Your lists' : 'From you and your classmates'),
     courses.length > 1 ? field('Show', select([['all', 'All languages'], ...courses.map((c) => [c, courseName(c)])], 'all', draw)) : '',
-    uploads.length ? table : h('p', { class: 'card empty' }, 'Nobody has added a list yet. Be the first!'),
+    uploads.length ? table : h('p', { class: 'card empty' }, state.offline ? 'Paste your school words, or open them from a file. They stay in this browser.' : 'Nobody has added a list yet. Be the first!'),
     h('h2', {}, 'Starter lists'),
     h(
       'div',

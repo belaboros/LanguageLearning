@@ -1,9 +1,14 @@
 // Talking to the server, plus the shared state that every screen reads.
 
-// `offline` is true in the downloaded practice file, which has no server.
+// `offline` is true in the downloaded local copy, which has no server.
 export const state = { me: null, decks: [], courses: [], offline: false };
 
+let local = null;
+/** Let a function answer all requests instead of the server. */
+export const answerLocally = (answer) => (local = answer);
+
 export async function api(method, path, body) {
+  if (local) return local(method, path, body);
   let response;
   try {
     response = await fetch(`/api${path}`, {

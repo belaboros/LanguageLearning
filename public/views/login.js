@@ -61,7 +61,7 @@ export function loginView(root, { login, invitation }, name, [param]) {
       'section',
       { class: 'card stack' },
       h('h2', {}, 'Practise without signing in'),
-      h('p', {}, 'Download the practice games with the starter word lists as one file, and open it in the browser on your computer.'),
+      h('p', {}, 'Download the practice games with the starter word lists as one file, and open it in the browser on your computer. You can paste your own words into it.'),
       button('Download for local practice', () => attempt(downloadPractice)),
     ),
   );

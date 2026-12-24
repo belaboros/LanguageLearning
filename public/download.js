@@ -1,5 +1,6 @@
-// Packs the practice games and word lists into one HTML file that works without a server.
-import { api, refresh, state } from './api.js';
+// Packs the practice games, the word list screens and the starter lists into one HTML file that
+// works without a server. Lists that people added are left out; users can add their own to the file.
+import { api, state } from './api.js';
 import { h } from './ui.js';
 
 const PREFIX = 'wordmates';
@@ -37,23 +38,11 @@ async function pack(entry) {
   return { imports };
 }
 
-/** Members get everyone's lists, including those just added. Visitors get the starter lists. */
-async function wordLists() {
-  if (!state.me) return (await api('GET', '/starter')).decks;
-  await refresh();
-  return state.decks;
-}
-
 export async function practiceFile() {
-  const decks = await wordLists();
+  const { decks } = await api('GET', '/starter');
   const entry = new URL('./offline.js', import.meta.url);
   const [modules, css, icon] = await Promise.all([pack(entry), read('/style.css'), read('/icon.svg')]);
-  const data = {
-    course: state.me?.course,
-    courses: [...new Set(decks.map((d) => `${d.foreignLang}|${d.nativeLang}`))],
-    // The file may be passed on, so it doesn't name who added a list.
-    decks: decks.map(({ id, title, foreignLang, nativeLang, words }) => ({ id, title, foreignLang, nativeLang, words })),
-  };
+  const data = { course: state.me?.course, decks };
   const iconUrl = dataUrl('image/svg+xml', icon).replace(/'/g, '%27');
   return `<!doctype html>
 <html lang="en">
@@ -68,6 +57,7 @@ export async function practiceFile() {
 <body>
 <header id="top"><span class="brand row"><img src="${iconUrl}" alt="" width="28" height="28"><strong>Wordmates practice</strong></span></header>
 <main id="view" tabindex="-1"></main>
+<nav id="nav" aria-label="Main"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>This file needs JavaScript.</noscript>
 <script type="application/json" id="data">${embed(data)}</script>
