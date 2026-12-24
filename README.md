@@ -35,7 +35,7 @@ Google accepts plain `http` only for `localhost`, so phones can't use Google log
 
 - **Daily challenge:** 10 questions, the same for everyone, one try a day. The server marks the answers.
 - **Practice:** pick the answer, listen, type it, find the pairs. Missed words come back in the same round (except in pairs).
-- **Offline practice:** the Practice screen can download the practice games with all word lists as one HTML file. It needs no server or internet, gives no points, and holds the lists as they were when downloaded.
+- **Offline practice:** the Practice screen can download the practice games with all word lists as one HTML file. It needs no server or internet, gives no points, and holds the lists as they were when downloaded. The login screen offers the same download with only the starter lists, because anyone can open that screen.
 - **Live rooms** for 2 to 8 players, joined with a 4-letter code or a link:
   - *Race:* same question for everyone, and faster right answers score more.
   - *Team:* clear one board together. One player picks a word, and a different player has to find its meaning.

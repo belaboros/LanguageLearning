@@ -210,6 +210,9 @@ export function createHandler(store, { auth, disconnect }) {
       };
     }
 
+    // For the download on the login screen. Lists that people added are only for members.
+    if (key === 'GET /api/starter') return { decks: store.decks.filter((d) => !d.ownerId) };
+
     need(player, 401, 'Please sign in.');
     const isAdminRoute = Object.hasOwn(adminRoutes, key);
     const route = need(isAdminRoute ? adminRoutes[key] : Object.hasOwn(routes, key) && routes[key], 404, 'Not found.');

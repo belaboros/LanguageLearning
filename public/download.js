@@ -1,5 +1,5 @@
-// Packs the practice games and all word lists into one HTML file that works without a server.
-import { refresh, state } from './api.js';
+// Packs the practice games and word lists into one HTML file that works without a server.
+import { api, refresh, state } from './api.js';
 import { h } from './ui.js';
 
 const PREFIX = 'wordmates';
@@ -37,15 +37,22 @@ async function pack(entry) {
   return { imports };
 }
 
+/** Members get everyone's lists, including those just added. Visitors get the starter lists. */
+async function wordLists() {
+  if (!state.me) return (await api('GET', '/starter')).decks;
+  await refresh();
+  return state.decks;
+}
+
 export async function practiceFile() {
-  await refresh(); // include lists that classmates have just added
+  const decks = await wordLists();
   const entry = new URL('./offline.js', import.meta.url);
   const [modules, css, icon] = await Promise.all([pack(entry), read('/style.css'), read('/icon.svg')]);
   const data = {
-    course: state.me.course,
-    courses: state.courses,
+    course: state.me?.course,
+    courses: [...new Set(decks.map((d) => `${d.foreignLang}|${d.nativeLang}`))],
     // The file may be passed on, so it doesn't name who added a list.
-    decks: state.decks.map(({ id, title, foreignLang, nativeLang, words }) => ({ id, title, foreignLang, nativeLang, words })),
+    decks: decks.map(({ id, title, foreignLang, nativeLang, words }) => ({ id, title, foreignLang, nativeLang, words })),
   };
   const iconUrl = dataUrl('image/svg+xml', icon).replace(/'/g, '%27');
   return `<!doctype html>

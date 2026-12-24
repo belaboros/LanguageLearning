@@ -136,6 +136,9 @@ test('word lists: validation and ownership', async () => {
 
 test('requests without a player and paths outside the public folder are refused', async () => {
   assert.equal((await call('', 'GET', '/api/state')).status, 401);
+  // Visitors can download the starter lists, but not the lists of members.
+  store.saveDeck(null, { title: 'Private', foreignLang: 'fr', nativeLang: 'en', ownerId: 'someone', words: [] });
+  assert.deepEqual((await call('', 'GET', '/api/starter')).body.decks, starterDecks);
   assert.equal((await fetch(`${base}/..%2fpackage.json`)).status, 404);
   assert.equal((await fetch(`${base}/`)).status, 200);
 });

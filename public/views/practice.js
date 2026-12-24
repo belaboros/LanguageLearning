@@ -47,7 +47,7 @@ export function practiceView(root, [listId]) {
               { class: 'card stack' },
               h('h2', {}, 'Practise without internet'),
               h('p', {}, 'Download these games with all word lists as one file, and open it in the browser on your computer. Points are only counted here, not in the file.'),
-              button('Download for offline practice', () => attempt(downloadPractice)),
+              button('Download for local practice', () => attempt(downloadPractice)),
             ),
           ]),
     );
