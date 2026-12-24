@@ -7,6 +7,7 @@ import { starterDecks } from './starter-decks.js';
 
 const SAVE_DELAY_MS = 200;
 const KEEP_DAILIES = 30;
+const INVITATION_DAYS = 14;
 export const PRACTICE_CAP = 50;
 
 const newId = (bytes = 8) => randomBytes(bytes).toString('hex');
@@ -35,10 +36,17 @@ export class Store {
     this.file = file;
     this.today = today;
     this.timer = null;
-    this.data =
-      file && existsSync(file)
-        ? JSON.parse(readFileSync(file, 'utf8'))
-        : { players: {}, decks: [], dailies: {}, points: {} };
+    this.data = {
+      players: {},
+      decks: [],
+      dailies: {},
+      points: {},
+      sessions: {},
+      invitations: {},
+      ...(file && existsSync(file) && JSON.parse(readFileSync(file, 'utf8'))),
+    };
+    const now = Date.now();
+    for (const [key, s] of Object.entries(this.data.sessions)) if (s.expires < now) delete this.data.sessions[key];
     // Starter lists have no owner. Take them from the code, so older saves get the current ones.
     this.data.decks = [...structuredClone(starterDecks), ...this.data.decks.filter((d) => d.ownerId)];
   }
@@ -53,18 +61,23 @@ export class Store {
     clearTimeout(this.timer);
     this.timer = null;
     mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data));
+    // The file holds email addresses, so only this user may read it.
+    writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data), { mode: 0o600 });
     renameSync(`${this.file}.tmp`, this.file);
   }
 
   // Players
 
-  createPlayer({ name, avatar }) {
+  /** A new player has no name yet; they choose one on their first visit. */
+  createPlayer({ email, sub, suggestedName }) {
     const player = {
       id: newId(),
-      token: newId(24),
-      name,
-      avatar,
+      email,
+      sub, // Google's permanent id for the account
+      suggestedName,
+      name: null,
+      avatar: null,
+      joined: this.today(),
       course: null,
       streak: 0,
       lastDaily: null,
@@ -75,9 +88,64 @@ export class Store {
     return player;
   }
 
-  playerByToken(token) {
-    if (!token) return null;
-    return Object.values(this.data.players).find((p) => p.token === token) ?? null;
+  /**
+   * Players from before there were logins only had a secret in their browser. If this new
+   * account comes with such a secret, it takes over that player with all points and lists.
+   */
+  claimOldPlayer(account, token) {
+    const old = token && Object.values(this.data.players).find((p) => p.token === token && !p.email);
+    if (!old || account.name) return null;
+    const { email, sub, joined } = account;
+    Object.assign(old, { email, sub, joined });
+    delete old.token;
+    delete this.data.players[account.id];
+    for (const session of Object.values(this.data.sessions)) if (session.playerId === account.id) session.playerId = old.id;
+    for (const invitation of Object.values(this.data.invitations)) if (invitation.usedBy === account.id) invitation.usedBy = old.id;
+    this.changed();
+    return old;
+  }
+
+  // Sessions and invitations
+
+  session(key) {
+    return Object.hasOwn(this.data.sessions, key) ? this.data.sessions[key] : null;
+  }
+
+  saveSession(key, session) {
+    this.data.sessions[key] = session;
+    this.changed();
+  }
+
+  deleteSession(key) {
+    delete this.data.sessions[key];
+    this.changed();
+  }
+
+  deleteSessionsOf(playerId) {
+    for (const [key, s] of Object.entries(this.data.sessions)) if (s.playerId === playerId) delete this.data.sessions[key];
+    this.changed();
+  }
+
+  invitation(code) {
+    return Object.hasOwn(this.data.invitations, code) ? this.data.invitations[code] : null;
+  }
+
+  createInvitation({ note, email, invitedBy }) {
+    const code = newId(16);
+    const expires = Date.now() + INVITATION_DAYS * 86400000;
+    this.data.invitations[code] = { code, note, email, invitedBy, created: this.today(), expires, usedBy: null };
+    this.changed();
+    return this.data.invitations[code];
+  }
+
+  updateInvitation(invitation, changes) {
+    Object.assign(invitation, changes);
+    this.changed();
+  }
+
+  deleteInvitation(code) {
+    delete this.data.invitations[code];
+    this.changed();
   }
 
   updatePlayer(player, changes) {

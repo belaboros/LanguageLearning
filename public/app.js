@@ -1,8 +1,10 @@
-import { refresh, session, state } from './api.js';
+import { api, refresh, state } from './api.js';
 import { button, h } from './ui.js';
+import { adminView } from './views/admin.js';
 import { boardView } from './views/board.js';
 import { dailyView } from './views/daily.js';
 import { homeView } from './views/home.js';
+import { loginView, rememberPlace, returnToPlace } from './views/login.js';
 import { liveView } from './views/live.js';
 import { practiceView } from './views/practice.js';
 import { profileView } from './views/profile.js';
@@ -20,6 +22,7 @@ const ROUTES = {
   words: wordsView,
   board: boardView,
   profile: profileView,
+  admin: adminView,
 };
 const TABS = [
   ['home', '🏠', 'Home'],
@@ -41,20 +44,27 @@ async function render() {
   window.speechSynthesis?.cancel();
 
   const [name = 'home', ...params] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  let session;
   try {
-    if (session.token) await refresh();
+    session = await api('GET', `/session?invite=${name === 'invite' ? encodeURIComponent(params[0] ?? '') : ''}`);
+    state.me = session.me;
+    if (state.me && !state.me.name && (await claimOldPlayer())) return render();
+    if (state.me?.name) await refresh();
   } catch (error) {
-    if (error.status !== 401) return showError(error);
-    session.token = null; // the saved player is gone, for example after the data was reset
-    state.me = null;
+    return showError(error);
   }
   if (thisVisit !== visit) return;
 
-  const route = state.me ? (Object.hasOwn(ROUTES, name) ? name : 'home') : 'profile';
+  if (state.me?.name && returnToPlace()) return;
+  const route = !state.me ? 'login' : !state.me.name ? 'profile' : Object.hasOwn(ROUTES, name) ? name : 'home';
   drawChrome(route);
   const root = h('div', { class: 'screen' });
   view.replaceChildren(root);
   window.scrollTo(0, 0);
+  if (route === 'login') {
+    rememberPlace(name);
+    return loginView(root, session, name, params);
+  }
   try {
     const result = await ROUTES[route](root, params, render);
     if (thisVisit === visit) cleanup = result ?? null;
@@ -64,6 +74,16 @@ async function render() {
   }
 }
 
+/** Before there were logins, a player was only a secret in this browser. Bring that player along. */
+async function claimOldPlayer() {
+  const key = 'wordmates-token';
+  const token = localStorage.getItem(key);
+  if (!token) return false;
+  const { claimed } = await api('POST', '/claim', { token });
+  localStorage.removeItem(key);
+  return claimed;
+}
+
 function showError(error) {
   view.replaceChildren(
     h('div', { class: 'screen' }, h('div', { class: 'card empty' }, h('p', {}, error.message), button('Try again', render))),
@@ -71,7 +91,7 @@ function showError(error) {
 }
 
 function drawChrome(route) {
-  const signedIn = Boolean(state.me);
+  const signedIn = Boolean(state.me?.name);
   nav.hidden = top.hidden = !signedIn;
   if (!signedIn) return;
   nav.replaceChildren(
@@ -79,10 +99,11 @@ function drawChrome(route) {
       h('a', { href: `#/${id}`, 'aria-current': id === route ? 'page' : null }, h('span', { 'aria-hidden': 'true' }, icon), label),
     ),
   );
-  top.replaceChildren(
+  top.replaceChildren(...[
     h('a', { class: 'brand', href: '#/home' }, h('img', { src: '/icon.svg', alt: '', width: 28, height: 28 }), 'Wordmates'),
+    state.me.admin && h('a', { class: 'manage', href: '#/admin' }, 'Members'),
     h('a', { class: 'who', href: '#/profile', 'aria-label': `Your profile, ${state.me.name}` }, state.me.avatar, h('span', {}, state.me.name)),
-  );
+  ].filter(Boolean));
 }
 
 // Keys 1 to 4 pick an answer, and Enter moves on, unless the player is typing.

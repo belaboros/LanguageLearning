@@ -11,10 +11,11 @@ import { Store, weekStart } from '../server/store.js';
 
 let today, store, app, base;
 const COURSE = 'es|hu';
+const ADMIN = 'admin@example.com';
 
 before(async () => {
   store = new Store(null, { today: () => today });
-  app = createApp(store, { roomOptions: { countdownMs: 5, revealMs: 5, raceRounds: 3, teamPairs: 4, teamHearts: 2 } });
+  app = createApp(store, { auth: { testLogin: true, publicUrl: 'http://localhost', adminEmails: [ADMIN] }, roomOptions: { countdownMs: 5, revealMs: 5, raceRounds: 3, teamPairs: 4, teamHearts: 2 } });
   app.server.listen(0);
   await once(app.server, 'listening');
   base = `http://localhost:${app.server.address().port}`;
@@ -22,13 +23,23 @@ before(async () => {
 after(() => app.close());
 beforeEach(() => (today = '2026-03-02'));
 
-async function call(token, method, path, body) {
-  const res = await fetch(base + path, { method, headers: { Authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
+async function call(cookie, method, path, body) {
+  const res = await fetch(base + path, { method, headers: { Cookie: cookie }, body: body && JSON.stringify(body) });
   return { status: res.status, body: await res.json() };
 }
+/** Sign in with the test login. Returns where it leads and the session cookie, if any. */
+async function login(email, invite = '') {
+  const res = await fetch(`${base}/auth/test`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ email, invite }) });
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith('wordmates_session='))?.split(';')[0] ?? '';
+  return { location: res.headers.get('location'), token: cookie };
+}
+/** Register an invited player and choose a name. */
 const signUp = async (name) => {
-  const { body } = await call('', 'POST', '/api/players', { name, avatar: '🦊' });
-  return { token: body.token, id: body.me.id };
+  const email = `${name.toLowerCase()}-${Math.random()}@example.com`;
+  store.createInvitation({ note: name, email, invitedBy: null });
+  const { token } = await login(email);
+  const { body } = await call(token, 'PATCH', '/api/me', { name, avatar: '🦊' });
+  return { token, email, id: body.id };
 };
 const me = async (p) => (await call(p.token, 'GET', '/api/state')).body.me;
 
@@ -134,14 +145,17 @@ test('data survives a restart', () => {
   try {
     const file = join(dir, 'sub', 'db.json');
     const first = new Store(file);
-    const player = first.createPlayer({ name: 'Gil', avatar: '🐸' });
+    const player = first.createPlayer({ email: 'gil@example.com', sub: '1', suggestedName: 'Gil' });
+    first.saveSession('hash', { playerId: player.id, expires: Date.now() + 1000 });
+    first.saveSession('old', { playerId: player.id, expires: 1 });
     first.flush();
     assert.ok(existsSync(file));
     first.saveDeck(null, { title: 'Mine', foreignLang: 'fr', nativeLang: 'en', ownerId: player.id, words: [] });
     first.data.decks.push({ id: 'old-starter', ownerId: null, words: [] });
     first.flush();
     const second = new Store(file);
-    assert.equal(second.playerByToken(player.token).name, 'Gil');
+    assert.equal(second.data.players[player.id].email, 'gil@example.com');
+    assert.deepEqual(Object.keys(second.data.sessions), ['hash']);
     // Own lists are kept; starter lists always match the current version of the app.
     assert.deepEqual(second.decks.map((d) => d.title), [...starterDecks.map((d) => d.title), 'Mine']);
   } finally {
@@ -151,7 +165,7 @@ test('data survives a restart', () => {
 
 /** A live connection that remembers the latest room and can wait for a condition. */
 async function connect(player) {
-  const socket = new WebSocket(`${base.replace('http', 'ws')}/live`);
+  const socket = new WebSocket(`${base.replace('http', 'ws')}/live`, { headers: { Cookie: player.token } });
   const client = { socket, room: null, errors: [], waiters: [] };
   socket.on('message', (raw) => {
     const msg = JSON.parse(raw);
@@ -166,8 +180,6 @@ async function connect(player) {
       const check = () => condition(client) && (resolve(client.room), true);
       if (!check()) client.waiters.push(check);
     });
-  await once(socket, 'open');
-  client.send({ t: 'hello', token: player.token });
   await client.until((c) => c.ready);
   return client;
 }

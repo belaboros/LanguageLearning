@@ -1,5 +1,5 @@
 // Live games. The server sends the whole room after every change, and this screen draws it.
-import { courseDecks, session, state } from '../api.js';
+import { courseDecks, state } from '../api.js';
 import { speak } from '../speech.js';
 import { attempt, button, field, h, langName, optionButtons, select, TASKS, timerBar, toast } from '../ui.js';
 
@@ -24,10 +24,10 @@ export function liveView(root, [code]) {
 
   function connect() {
     socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`);
-    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: session.token }));
     socket.onmessage = ({ data }) => receive(JSON.parse(data));
     socket.onclose = ({ code: reason }) => {
       if (left) return;
+      if (reason === 4001) return message('You are signed out.', 'Sign in again', () => location.reload());
       if (reason === 4002) return message('You opened live play in another tab or window.', 'Play here instead');
       if (room) toast('Connection lost. Reconnecting…');
       retry = setTimeout(connect, RECONNECT_MS);
@@ -54,8 +54,8 @@ export function liveView(root, [code]) {
     }
   }
 
-  function message(text, action) {
-    root.replaceChildren(h('div', { class: 'card empty' }, h('p', {}, text), button(action, () => ((left = false), connect()), 'primary')));
+  function message(text, label, action = connect) {
+    root.replaceChildren(h('div', { class: 'card empty' }, h('p', {}, text), button(label, action, 'primary')));
   }
 
   function entrance() {

@@ -2,18 +2,34 @@
 
 Learn foreign words with your classmates: a daily challenge, solo games, and live multiplayer games.
 
-## Run it
+## Try it on your computer
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+You need [Node.js](https://nodejs.org) 20.12 or newer.
 
 ```sh
 npm install
-npm start
+cp .env.example .env    # then set ADMIN_EMAILS
+npm run dev
 ```
 
-Open <http://localhost:3000>. Phones and computers on the same Wi-Fi can join through the network address that the server prints.
+Open <http://localhost:3000>. `npm run dev` uses a **test login**: you sign in by typing any email address, without a password. Only addresses in `ADMIN_EMAILS` and invited people get in, but anyone who can open the address can pretend to be them, so never put this on the internet. Phones on the same Wi-Fi can join through the network address that the server prints.
 
 To try multiplayer alone, open a second player in a private browser window. Two normal tabs count as the same player.
+
+## Sign in with Google
+
+1. Open the [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a project if asked, and register the app as **External**.
+2. Create a client of type **Web application**. Under **Authorized redirect URIs**, add `http://localhost:3000/auth/google/callback`, and later the same path on your hosted address.
+3. Copy the client ID and secret into `.env`. Google shows the secret only once.
+4. While the app's status is "Testing" on the **Audience** page, only the test users listed there can sign in. Publish it when others should join.
+5. Run `npm start`, and open the app at exactly the address in `PUBLIC_URL`.
+
+Google accepts plain `http` only for `localhost`, so phones can't use Google login until the app is hosted with `https`. Use `npm run dev` for them until then.
+
+## Who can join
+
+- **Administrators** are the Google accounts in `ADMIN_EMAILS`. Only they can invite people, see the members and remove access, on the **Members** page.
+- **Everyone else needs an invitation link.** It works once and for 14 days, and can be limited to one Google account.
 
 ## What's in it
 
@@ -41,8 +57,13 @@ Typed answers allow for the way teachers write lists:
 
 ## Settings
 
+Set these in `.env`, which is never committed, or as environment variables.
+
 | Variable | Default | Meaning |
 |---|---|---|
+| `ADMIN_EMAILS` | none | Google accounts of the administrators, separated by commas |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | From Google, needed for `npm start` |
+| `PUBLIC_URL` | `http://localhost:3000` | The address people use |
 | `PORT` | `3000` | Port to listen on |
 | `DATA_FILE` | `data/db.json` | Where players, lists and points are saved |
 
@@ -51,8 +72,9 @@ To start from scratch, stop the server and delete `data/db.json`.
 ## Code
 
 - `server/`: HTTP API, daily challenge, live rooms, and `store.js`, the only code that touches saved data
+- `server/auth.js`: Google login, sessions and invitations
 - `public/`: the browser app, plain JavaScript with no build step
 - `public/shared/`: question building and answer checking, used by both sides
 - `npm test` runs the tests
 
-Players are recognised by a secret kept in their browser. There are no passwords, and clearing the browser's data starts a new player.
+The save file holds the members' email addresses. Keep it private. Classmates see names and pictures only; administrators also see email addresses. Players from before there were logins keep their points and lists when they first sign in from the same browser.

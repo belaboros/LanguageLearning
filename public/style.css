@@ -77,6 +77,17 @@ textarea { resize: vertical; line-height: 1.6; }
 .timer i { display: block; height: 100%; background: var(--blue); transform-origin: left; animation: drain linear both; }
 @keyframes drain { to { transform: scaleX(0); } }
 
+.manage { margin-left: auto; margin-right: 1rem; }
+.btn.google { gap: 0.75rem; }
+.btn.google svg { width: 20px; height: 20px; }
+.people { display: grid; padding: 0.3rem 1rem; }
+.people li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding-block: 0.8rem; }
+.people li + li { border-top: 1px solid var(--line); }
+.people .about { display: grid; gap: 0.2rem; flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.people .about input { font-size: 0.875rem; min-height: 44px; }
+.people .blocked .about { opacity: 0.6; }
+.signout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; overflow-wrap: anywhere; }
+
 /* Home */
 .stats { display: flex; gap: 1.25rem; align-items: center; }
 .level { flex: 1; display: grid; gap: 0.35rem; }

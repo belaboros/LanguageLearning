@@ -1,16 +1,5 @@
 // Talking to the server, plus the shared state that every screen reads.
 
-const TOKEN_KEY = 'wordmates-token';
-export const session = {
-  get token() {
-    return localStorage.getItem(TOKEN_KEY);
-  },
-  set token(value) {
-    if (value) localStorage.setItem(TOKEN_KEY, value);
-    else localStorage.removeItem(TOKEN_KEY);
-  },
-};
-
 export const state = { me: null, decks: [], courses: [] };
 
 export async function api(method, path, body) {
@@ -18,7 +7,7 @@ export async function api(method, path, body) {
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token ?? ''}` },
+      headers: { 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body),
     });
   } catch {

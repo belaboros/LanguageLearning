@@ -1,6 +1,7 @@
 // Live connections: signs players in over a WebSocket and passes their messages to their room.
 import { randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { sameOrigin } from './origin.js';
 import { Room } from './room.js';
 
 // No I, L, O, 0 or 1, which are easy to mix up when read aloud.
@@ -9,7 +10,7 @@ const PING_MS = 30000;
 const EMPTY_ROOM_MS = 60000;
 const OPEN = 1;
 
-export function attachLobby(httpServer, store, roomOptions) {
+export function attachLobby(httpServer, store, auth, roomOptions) {
   const wss = new WebSocketServer({ server: httpServer, path: '/live', maxPayload: 4096 });
   const rooms = new Map();
   const sockets = new Map(); // playerId -> their one live connection
@@ -71,9 +72,9 @@ export function attachLobby(httpServer, store, roomOptions) {
     meaning: (socket, { index }) => socket.room?.pickMeaning(socket.player.id, index),
   };
 
-  function signIn(socket, token) {
-    const player = store.playerByToken(token);
-    if (!player) return socket.close(4001, 'unknown player');
+  function signIn(socket, req) {
+    const player = sameOrigin(req, auth.publicUrl) ? auth.playerFrom(req) : null;
+    if (!player?.name) return socket.close(4001, 'not signed in');
     const previous = sockets.get(player.id);
     if (previous) {
       leaveRoom(previous);
@@ -84,7 +85,7 @@ export function attachLobby(httpServer, store, roomOptions) {
     sendTo(socket, { t: 'ready' });
   }
 
-  wss.on('connection', (socket) => {
+  wss.on('connection', (socket, req) => {
     socket.alive = true;
     socket.on('pong', () => (socket.alive = true));
     socket.on('error', () => socket.terminate());
@@ -100,12 +101,9 @@ export function attachLobby(httpServer, store, roomOptions) {
         return;
       }
       if (!message || typeof message !== 'object') return;
-      if (!socket.player) {
-        if (message.t === 'hello') signIn(socket, message.token);
-        return;
-      }
-      if (Object.hasOwn(actions, message.t)) actions[message.t](socket, message);
+      if (socket.player && Object.hasOwn(actions, message.t)) actions[message.t](socket, message);
     });
+    signIn(socket, req);
   });
 
   // Notice players whose connection vanished without closing, such as a phone leaving Wi-Fi.
@@ -121,6 +119,10 @@ export function attachLobby(httpServer, store, roomOptions) {
   }, PING_MS);
 
   return {
+    /** End a player's live connection, after signing out or losing access. */
+    disconnect(playerId) {
+      sockets.get(playerId)?.close(4001, 'signed out');
+    },
     close() {
       clearInterval(heartbeat);
       for (const room of rooms.values()) room.close();
