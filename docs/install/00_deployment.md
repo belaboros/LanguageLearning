@@ -107,16 +107,14 @@ cd LanguageLearning
 
 If you already have the folder, open a terminal in it and run `git status` first. If it lists changed files that you want to keep, commit them before you continue.
 
-Then get the version to deploy:
+Then get the version to deploy. For now it's on the branch `claude/project-thread-h3xhbt`, because `main` is still empty. Once pull requests [1](https://github.com/belaboros/LanguageLearning/pull/1) and [2](https://github.com/belaboros/LanguageLearning/pull/2) have both reached `main`, use `main` here and in [section 7](#7-deploy-an-update).
 
 ```sh
 git fetch
-git switch main
+git switch claude/project-thread-h3xhbt
 git pull
 npm ci
 ```
-
-> **Until [pull request 2](https://github.com/belaboros/LanguageLearning/pull/2) is merged,** the AWS version isn't on `main`. Use `git switch claude/project-thread-h3xhbt` instead of `git switch main`.
 
 Optionally, check the code before you deploy it. The tests need no AWS account:
 
@@ -220,7 +218,7 @@ In the `LanguageLearning` folder:
 
 ```sh
 git fetch
-git switch main
+git switch claude/project-thread-h3xhbt
 git pull
 npm ci
 aws login
