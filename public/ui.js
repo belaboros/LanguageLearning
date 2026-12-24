@@ -113,3 +113,12 @@ export const courseName = (course) => {
   const { foreignLang, nativeLang } = splitCourse(course);
   return `${langName(foreignLang)} (from ${langName(nativeLang)})`;
 };
+
+/** Keys 1 to 4 pick an answer, and Enter moves on, unless the player is typing. */
+export function answerWithKeys(view) {
+  window.addEventListener('keydown', (event) => {
+    if (event.target.matches('input, textarea, select') || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (/^[1-4]$/.test(event.key)) view.querySelectorAll('.option:not(:disabled)')[event.key - 1]?.click();
+    if (event.key === 'Enter' && !event.target.closest('button, a')) view.querySelector('.next')?.click();
+  });
+}

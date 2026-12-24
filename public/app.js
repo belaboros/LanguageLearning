@@ -1,5 +1,5 @@
 import { api, refresh, state } from './api.js';
-import { button, h } from './ui.js';
+import { answerWithKeys, button, h } from './ui.js';
 import { adminView } from './views/admin.js';
 import { boardView } from './views/board.js';
 import { dailyView } from './views/daily.js';
@@ -106,12 +106,7 @@ function drawChrome(route) {
   ].filter(Boolean));
 }
 
-// Keys 1 to 4 pick an answer, and Enter moves on, unless the player is typing.
-window.addEventListener('keydown', (event) => {
-  if (event.target.matches('input, textarea, select') || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (/^[1-4]$/.test(event.key)) view.querySelectorAll('.option:not(:disabled)')[event.key - 1]?.click();
-  if (event.key === 'Enter' && !event.target.closest('button, a')) view.querySelector('.next')?.click();
-});
+answerWithKeys(view);
 window.addEventListener('hashchange', render);
 render();
 

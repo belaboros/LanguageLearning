@@ -1,6 +1,7 @@
 // Talking to the server, plus the shared state that every screen reads.
 
-export const state = { me: null, decks: [], courses: [] };
+// `offline` is true in the downloaded practice file, which has no server.
+export const state = { me: null, decks: [], courses: [], offline: false };
 
 export async function api(method, path, body) {
   let response;
