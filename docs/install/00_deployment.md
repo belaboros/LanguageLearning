@@ -188,13 +188,20 @@ To see them again, run `terraform output`.
 
 ### 6.3 Optional: bring your local players and lists
 
+Skip this step if you haven't used the app on your computer, or don't need the players and lists from there. The hosted app then starts with only the starter lists.
+
+The app saves its data in `data/db.json`, inside the folder you ran it from. The file isn't part of the downloaded code, so a fresh clone doesn't have it. If you ran the app from another folder, use the path to that folder's `data/db.json` in the command below.
+
 Do this before anyone signs in to the hosted app. It never replaces data that is already there. In the `terraform` folder:
 
 ```sh
 aws s3api put-object --bucket "$(terraform output -raw data_bucket)" --key db.json --body ../data/db.json --if-none-match '*'
 ```
 
-A `PreconditionFailed` error means that the hosted app already has data. Nothing was changed.
+If it fails, nothing was changed:
+
+- `Blob values must be a path to a file` means that there is no file at the path after `--body`. Correct the path, or skip this step.
+- `PreconditionFailed` means that the hosted app already has data.
 
 ### 6.4 Tell Google the address
 
