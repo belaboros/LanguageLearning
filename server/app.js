@@ -78,8 +78,11 @@ function deckFields(body) {
 
 const profile = (body) => ({ name: text(body.name, 20, 'Your name'), avatar: text(body.avatar, 8, 'Your picture') });
 
-export function createApp(store, { auth: authConfig, roomOptions }) {
-  const auth = new Auth(store, authConfig);
+/**
+ * Answers one HTTP request.
+ * @param disconnect (playerId) => void, ends a player's live connection
+ */
+export function createHandler(store, { auth, disconnect }) {
   const meView = (player) => {
     const { id, name, avatar, email, suggestedName, course, stats } = player;
     return {
@@ -142,7 +145,7 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
       store.updatePlayer(member, { blocked: Boolean(body.blocked) });
       if (member.blocked) {
         store.deleteSessionsOf(member.id);
-        lobby.disconnect(member.id);
+        disconnect(member.id);
       }
       return {};
     },
@@ -240,7 +243,7 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
       if (key === 'POST /auth/logout') {
         const player = auth.playerFrom(req);
         const cookie = auth.endSession(req);
-        if (player) lobby.disconnect(player.id);
+        if (player) disconnect(player.id);
         return redirect('/', cookie);
       }
     } catch (error) {
@@ -273,7 +276,7 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
     res.end(content);
   }
 
-  const server = createServer(async (req, res) => {
+  return async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
       if (req.method !== 'GET' && !sameOrigin(req, auth.publicUrl)) throw new HttpError(403, 'Wrong origin.');
@@ -288,8 +291,12 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
       res.writeHead(known ? error.status : 500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: known ? error.message : 'Something went wrong on the server.' }));
     }
-  });
+  };
+}
 
+export function createApp(store, { auth: authConfig, roomOptions }) {
+  const auth = new Auth(store, authConfig);
+  const server = createServer(createHandler(store, { auth, disconnect: (id) => lobby.disconnect(id) }));
   const lobby = attachLobby(server, store, auth, roomOptions);
   return { server, close: () => (lobby.close(), server.close()) };
 }

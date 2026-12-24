@@ -31,11 +31,15 @@ export function weekStart(key) {
 }
 
 export class Store {
-  /** @param {string|null} file where to save; null keeps everything in memory (for tests) */
-  constructor(file, { today = () => dateKey() } = {}) {
+  /**
+   * @param {string|null} file where to save; null keeps everything in memory
+   * @param options.data what was saved before, when it isn't in a file
+   */
+  constructor(file, { today = () => dateKey(), data = null } = {}) {
     this.file = file;
     this.today = today;
     this.timer = null;
+    this.dirty = false;
     this.data = {
       players: {},
       decks: [],
@@ -44,6 +48,7 @@ export class Store {
       sessions: {},
       invitations: {},
       ...(file && existsSync(file) && JSON.parse(readFileSync(file, 'utf8'))),
+      ...data,
     };
     const now = Date.now();
     for (const [key, s] of Object.entries(this.data.sessions)) if (s.expires < now) delete this.data.sessions[key];
@@ -52,6 +57,7 @@ export class Store {
   }
 
   changed() {
+    this.dirty = true;
     if (this.file) this.timer ??= setTimeout(() => this.flush(), SAVE_DELAY_MS);
   }
 

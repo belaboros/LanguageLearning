@@ -8,6 +8,8 @@ const MODES = {
   team: { icon: '🤝', name: 'Team', text: 'Clear one board together. One of you picks a word, someone else finds its meaning.' },
 };
 const RECONNECT_MS = 2000;
+// Some hosts close a connection that is silent for 10 minutes, such as in a waiting room.
+const KEEP_ALIVE_MS = 4 * 60000;
 
 export function liveView(root, [code]) {
   let socket;
@@ -16,6 +18,8 @@ export function liveView(root, [code]) {
   let retry;
   let spoken = null; // the last solved task that was read aloud
   let warnedAttempt = 0;
+  let ended = null; // why the server ended the connection
+  let newest = 0; // version of the latest room shown
 
   const send = (message) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -24,8 +28,11 @@ export function liveView(root, [code]) {
 
   function connect() {
     socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`);
+    socket.onopen = () => send({ t: 'hello' });
     socket.onmessage = ({ data }) => receive(JSON.parse(data));
-    socket.onclose = ({ code: reason }) => {
+    socket.onclose = ({ code }) => {
+      const reason = ended ?? code;
+      ended = null;
       if (left) return;
       if (reason === 4001) return message('You are signed out.', 'Sign in again', () => location.reload());
       if (reason === 4002) return message('You opened live play in another tab or window.', 'Play here instead');
@@ -35,10 +42,16 @@ export function liveView(root, [code]) {
   }
 
   function receive(msg) {
-    if (msg.t === 'ready') {
+    if (msg.t === 'closed') {
+      ended = msg.reason; // sent by servers that can't choose a close code
+      socket.close();
+    } else if (msg.t === 'ready') {
+      newest = 0;
       const target = room?.code ?? code;
       if (target) send({ t: 'join', code: target });
     } else if (msg.t === 'room') {
+      if (msg.room.code === room?.code && msg.room.version < newest) return; // overtaken by a newer one
+      newest = msg.room.version;
       room = msg.room;
       // Keep the code in the address without reloading the screen, so a refresh returns to the room.
       history.replaceState(null, '', `#/live/${room.code}`);
@@ -258,9 +271,11 @@ export function liveView(root, [code]) {
   if (code) root.append(h('p', { class: 'center' }, 'Joining the room…'));
   else entrance();
   connect();
+  const keepAlive = setInterval(() => socket.readyState === WebSocket.OPEN && send({ t: 'ping' }), KEEP_ALIVE_MS);
 
   return () => {
     left = true;
+    clearInterval(keepAlive);
     clearTimeout(retry);
     socket.close();
   };

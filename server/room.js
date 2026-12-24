@@ -4,6 +4,8 @@ import { buildQuestion, pickDistinct, shuffle } from '../public/shared/quiz.js';
 export const MAX_PLAYERS = 8;
 export const MODES = ['race', 'team'];
 
+const SAVED = ['code', 'players', 'hostId', 'mode', 'deckId', 'deck', 'phase', 'turn', 'version', 'deadline', 'limit', 'game'];
+
 const DEFAULTS = {
   countdownMs: 3000,
   raceRounds: 10,
@@ -18,11 +20,13 @@ export class Room {
   /**
    * @param store saved data (word lists and points)
    * @param send  (playerId, message) => void
+   * @param ownTimer false when something else calls timeUp() at the deadline
    */
-  constructor(code, { store, send, options = {} }) {
+  constructor(code, { store, send, options = {}, ownTimer = true }) {
     this.code = code;
     this.store = store;
     this.send = send;
+    this.ownTimer = ownTimer;
     this.options = { ...DEFAULTS, ...options };
     this.players = new Map();
     this.hostId = null;
@@ -30,6 +34,8 @@ export class Room {
     this.deckId = store.decks[0]?.id ?? null;
     this.phase = 'lobby'; // lobby, countdown, question, reveal, team, finished
     this.timer = null;
+    this.turn = 0; // goes up with every phase, so a late timer can be told apart
+    this.version = 0; // goes up with every broadcast, so browsers can drop one that arrives late
     this.deadline = null;
     this.limit = null;
     this.game = null;
@@ -92,19 +98,26 @@ export class Room {
     for (const p of [...this.players.values()]) if (!p.connected) this.players.delete(p.id);
     for (const p of this.players.values()) Object.assign(p, { score: 0, correct: 0, solved: 0, earned: 0 });
     this.game = null;
-    this.enter('countdown', this.options.countdownMs, () =>
-      this.mode === 'race' ? this.startRace() : this.startTeam(),
-    );
+    this.enter('countdown', this.options.countdownMs);
   }
 
   /** Move to a phase, with an optional time limit, and tell everyone. */
-  enter(phase, limit = null, onTimeout = null) {
+  enter(phase, limit = null) {
     clearTimeout(this.timer);
     this.phase = phase;
+    this.turn++;
     this.limit = limit;
     this.deadline = limit ? Date.now() + limit : null;
-    if (limit) this.timer = setTimeout(onTimeout, limit);
+    if (limit && this.ownTimer) this.timer = setTimeout(() => this.timeUp(), limit);
     this.broadcast();
+  }
+
+  /** The current phase has reached its time limit. */
+  timeUp() {
+    if (this.phase === 'countdown') return this.mode === 'race' ? this.startRace() : this.startTeam();
+    if (this.phase === 'question') return this.reveal();
+    if (this.phase === 'reveal') return this.nextRound();
+    if (this.phase === 'team') return this.finishTeam(false);
   }
 
   // Race: everyone gets the same question, and faster right answers score more.
@@ -121,7 +134,7 @@ export class Room {
 
   ask() {
     this.game.answers.clear();
-    this.enter('question', this.options.questionMs, () => this.reveal());
+    this.enter('question', this.options.questionMs);
   }
 
   everyoneAnswered() {
@@ -144,11 +157,13 @@ export class Room {
   }
 
   reveal() {
-    this.enter('reveal', this.options.revealMs, () => {
-      this.game.round++;
-      if (this.game.round < this.game.questions.length) this.ask();
-      else this.finishRace();
-    });
+    this.enter('reveal', this.options.revealMs);
+  }
+
+  nextRound() {
+    this.game.round++;
+    if (this.game.round < this.game.questions.length) this.ask();
+    else this.finishRace();
   }
 
   finishRace() {
@@ -177,7 +192,7 @@ export class Room {
       attempts: 0,
       won: false,
     };
-    this.enter('team', this.options.teamMs, () => this.finishTeam(false));
+    this.enter('team', this.options.teamMs);
   }
 
   pickWord(id, index) {
@@ -242,6 +257,7 @@ export class Room {
   // What each player sees
 
   broadcast() {
+    this.version++;
     for (const p of this.connected) this.send(p.id, { t: 'room', room: this.view(p.id) });
   }
 
@@ -250,6 +266,7 @@ export class Room {
     const answers = this.game?.answers;
     return {
       code: this.code,
+      version: this.version,
       you: playerId,
       hostId: this.hostId,
       mode: this.mode,
@@ -311,5 +328,17 @@ export class Room {
       last,
       won,
     };
+  }
+
+  // Saving a room between messages, for servers that don't keep running
+
+  save() {
+    const saved = Object.fromEntries(SAVED.map((key) => [key, this[key]]));
+    return JSON.stringify(saved, (_, v) => (v instanceof Map ? { $map: [...v] } : v instanceof Set ? { $set: [...v] } : v));
+  }
+
+  static load(json, context) {
+    const saved = JSON.parse(json, (_, v) => (v?.$map ? new Map(v.$map) : v?.$set ? new Set(v.$set) : v));
+    return Object.assign(new Room(saved.code, context), saved);
   }
 }

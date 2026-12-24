@@ -55,6 +55,30 @@ Typed answers allow for the way teachers write lists:
 | `Tenga la vuelta / el cambio.` | tenga la vuelta, tenga el cambio |
 | `Aquí lo(s)/la(s) tiene.` | aquí lo tiene, aquí las tiene |
 
+## Put it on AWS
+
+One command puts the app on AWS with an `https` address, so classmates can join from anywhere:
+
+| Part | AWS service |
+|---|---|
+| Pages | S3, delivered by CloudFront |
+| Login, word lists, daily challenge, ranking | Lambda, behind an API Gateway HTTP API |
+| Live games | The same Lambda function, behind an API Gateway WebSocket API |
+| Players, lists and points | A private S3 bucket that keeps older versions for a month |
+
+1. Create an [AWS account](https://aws.amazon.com/free/) and install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), version 2.32 or newer.
+2. Run `aws login`, choose `eu-central-1` (Frankfurt) if asked for a region, and sign in in the browser.
+3. Run `npm run aws:deploy`. The first time takes several minutes. To bring the players, points and lists from your computer along, use `npm run aws:deploy -- --with-data`.
+4. Add the redirect URI it prints to your [Google client](https://console.cloud.google.com/auth/clients). If the client ID and secret weren't in `.env` yet, add them and run step 3 again.
+
+Run `npm run aws:deploy` again after every update of the app or change in `.env`. Keep `PUBLIC_URL` as it is; the hosted app finds its own address.
+
+**Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. Set `BUDGET_EMAIL` to get an email if a month costs more than 1 dollar. It is a warning and doesn't stop anything.
+
+**To take it offline,** empty the site and live buckets and delete the `wordmates` stack in the CloudFormation console. The bucket with players and points stays until you delete it yourself.
+
+`npm run aws:try` runs the AWS version on your computer, without an AWS account and with the test login. It forgets everything when stopped.
+
 ## Settings
 
 Set these in `.env`, which is never committed, or as environment variables.
@@ -66,6 +90,9 @@ Set these in `.env`, which is never committed, or as environment variables.
 | `PUBLIC_URL` | `http://localhost:3000` | The address people use |
 | `PORT` | `3000` | Port to listen on |
 | `DATA_FILE` | `data/db.json` | Where players, lists and points are saved |
+| `AWS_REGION` | `eu-central-1` | Where `npm run aws:deploy` puts the app |
+| `TIME_ZONE` | your computer's | When a new day starts in the hosted app |
+| `BUDGET_EMAIL` | none | Who gets the AWS cost warning |
 
 To start from scratch, stop the server and delete `data/db.json`.
 
@@ -73,6 +100,7 @@ To start from scratch, stop the server and delete `data/db.json`.
 
 - `server/`: HTTP API, daily challenge, live rooms, and `store.js`, the only code that touches saved data
 - `server/auth.js`: Google login, sessions and invitations
+- `aws/`: the same routes and games run by Lambda, the AWS setup (`template.yaml`) and `deploy.js`
 - `public/`: the browser app, plain JavaScript with no build step
 - `public/shared/`: question building and answer checking, used by both sides
 - `npm test` runs the tests
