@@ -315,7 +315,7 @@ Resources:
           - { ErrorCode: 503, ErrorCachingMinTTL: 0 }
           - { ErrorCode: 504, ErrorCachingMinTTL: 0 }
 
-  # A warning by email. It does not stop anything.
+  # Emails when the month's costs pass 1, 5 and 10 dollars. They do not stop anything.
   Budget:
     Type: AWS::Budgets::Budget
     Condition: HasBudget
@@ -323,11 +323,15 @@ Resources:
       Budget:
         BudgetType: COST
         TimeUnit: MONTHLY
-        BudgetLimit: { Amount: 1, Unit: USD }
+        BudgetLimit: { Amount: 10, Unit: USD }
       NotificationsWithSubscribers:
-        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100 }
-          Subscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, ThresholdType: ABSOLUTE_VALUE, Threshold: 1 }
+          Subscribers: &budgetEmail
             - { SubscriptionType: EMAIL, Address: !Ref BudgetEmail }
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, ThresholdType: ABSOLUTE_VALUE, Threshold: 5 }
+          Subscribers: *budgetEmail
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, ThresholdType: ABSOLUTE_VALUE, Threshold: 10 }
+          Subscribers: *budgetEmail
 
 Outputs:
   AppUrl:

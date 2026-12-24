@@ -13,6 +13,7 @@ const ENV_FILE = join(ROOT, '.env');
 if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 const { env } = process;
 const region = env.AWS_REGION || 'eu-central-1';
+const budgetEmail = env.BUDGET_EMAIL?.trim() || (env.ADMIN_EMAILS ?? '').split(',')[0].trim();
 
 function stop(message) {
   console.error(`\n${message}\n`);
@@ -77,7 +78,7 @@ try {
       GoogleClientId: env.GOOGLE_CLIENT_ID ?? '',
       GoogleClientSecret: env.GOOGLE_CLIENT_SECRET ?? '',
       TimeZone: env.TIME_ZONE || Intl.DateTimeFormat().resolvedOptions().timeZone,
-      BudgetEmail: env.BUDGET_EMAIL ?? '',
+      BudgetEmail: budgetEmail,
     };
     const parameters = join(temp, 'parameters.json');
     writeFileSync(parameters, JSON.stringify(Object.entries(values).map(([key, value]) => `${key}=${value}`)), { mode: 0o600 });
@@ -103,6 +104,7 @@ try {
   run('s3', 'sync', join(ROOT, 'public'), `s3://${output('SiteBucket')}`, '--delete', '--cache-control', 'no-cache');
 
   console.log(`\nThe app is at ${url}`);
+  console.log(`Cost warnings at 1, 5 and 10 dollars a month go to ${budgetEmail}.`);
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) console.log('Nobody can sign in yet: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are missing in .env.');
   console.log(`Your Google client needs this redirect URI:\n  ${url}/auth/google/callback\n`);
 } finally {

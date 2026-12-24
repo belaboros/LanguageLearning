@@ -73,7 +73,7 @@ One command puts the app on AWS with an `https` address, so classmates can join 
 
 Run `npm run aws:deploy` again after every update of the app or change in `.env`. Keep `PUBLIC_URL` as it is; the hosted app finds its own address.
 
-**Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. Set `BUDGET_EMAIL` to get an email if a month costs more than 1 dollar. It is a warning and doesn't stop anything.
+**Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. The first address in `ADMIN_EMAILS`, or `BUDGET_EMAIL` if set, gets an email when a month's costs pass 1, 5 and 10 dollars. These are warnings and don't stop anything. AWS updates costs only a few times a day, so they can arrive hours late.
 
 **To take it offline,** empty the site and live buckets and delete the `wordmates` stack in the CloudFormation console. The bucket with players and points stays until you delete it yourself.
 
@@ -92,7 +92,7 @@ Set these in `.env`, which is never committed, or as environment variables.
 | `DATA_FILE` | `data/db.json` | Where players, lists and points are saved |
 | `AWS_REGION` | `eu-central-1` | Where `npm run aws:deploy` puts the app |
 | `TIME_ZONE` | your computer's | When a new day starts in the hosted app |
-| `BUDGET_EMAIL` | none | Who gets the AWS cost warning |
+| `BUDGET_EMAIL` | first administrator | Who gets the AWS cost warnings |
 
 To start from scratch, stop the server and delete `data/db.json`.
 
