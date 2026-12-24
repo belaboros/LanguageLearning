@@ -94,7 +94,7 @@ The app needs a *client* at Google, so that people can sign in with their Google
 
    The address for AWS isn't known yet. You add it in [section 6.4](#64-tell-google-the-address).
 5. Click **Create**, then copy the **client ID** and **client secret** into a password manager. Google shows the secret only once.
-6. Under **Audience**, click **Publish app**, so that sign-in isn't limited to test users. Only people you invite can join the app itself.
+6. Leave the app's status on "Testing" under **Audience**. You don't need **Publish app**, and it doesn't matter if that button is disabled. The app asks Google only for name, email and profile, and [for those Google doesn't require people to be listed as test users](https://support.google.com/cloud/answer/15549945). Only people you invite can join the app itself. If Google still blocks someone, add their address under **Audience** > **Test users**.
 
 ## 4. Get the code
 

@@ -21,7 +21,7 @@ To try multiplayer alone, open a second player in a private browser window. Two 
 1. Open the [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a project if asked, and register the app as **External**.
 2. Create a client of type **Web application**. Under **Authorized redirect URIs**, add `http://localhost:3000/auth/google/callback`, and later the same path on your hosted address.
 3. Copy the client ID and secret into `.env`. Google shows the secret only once.
-4. While the app's status is "Testing" on the **Audience** page, only the test users listed there can sign in. Publish it when others should join.
+4. Leave the app's status on "Testing" on the **Audience** page. The app asks Google only for name, email and profile, so [people don't need to be listed as test users](https://support.google.com/cloud/answer/15549945).
 5. Run `npm start`, and open the app at exactly the address in `PUBLIC_URL`.
 
 Google accepts plain `http` only for `localhost`, so phones can't use Google login until the app is hosted with `https`. Use `npm run dev` for them until then.
