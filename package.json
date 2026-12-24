@@ -12,8 +12,7 @@
     "start": "node server/index.js",
     "dev": "node server/index.js --test-login",
     "test": "node --test",
-    "aws:try": "node aws/emulator.js",
-    "aws:deploy": "node aws/deploy.js"
+    "aws:try": "node aws/emulator.js"
   },
   "dependencies": {
     "ws": "^8.23.4"

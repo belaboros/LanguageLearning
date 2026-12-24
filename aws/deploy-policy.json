@@ -2,22 +2,13 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "Stack",
-      "Effect": "Allow",
-      "Action": "cloudformation:*",
-      "Resource": "arn:aws:cloudformation:*:*:stack/wordmates/*"
-    },
-    {
-      "Sid": "StackTemplates",
-      "Effect": "Allow",
-      "Action": ["cloudformation:GetTemplateSummary", "cloudformation:ValidateTemplate", "cloudformation:DescribeStacks"],
-      "Resource": "*"
-    },
-    {
       "Sid": "Buckets",
       "Effect": "Allow",
       "Action": "s3:*",
-      "Resource": ["arn:aws:s3:::wordmates-*", "arn:aws:s3:::wordmates-*/*"]
+      "Resource": [
+        "arn:aws:s3:::wordmates-*",
+        "arn:aws:s3:::wordmates-*/*"
+      ]
     },
     {
       "Sid": "Function",
@@ -47,6 +38,7 @@
         "iam:GetRole",
         "iam:GetRolePolicy",
         "iam:ListAttachedRolePolicies",
+        "iam:ListInstanceProfilesForRole",
         "iam:ListRolePolicies",
         "iam:PutRolePolicy",
         "iam:TagRole",
@@ -58,31 +50,35 @@
       "Resource": "arn:aws:iam::*:role/wordmates-*"
     },
     {
-      "Sid": "FunctionRoleMayWriteLogs",
-      "Effect": "Allow",
-      "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
-      "Resource": "arn:aws:iam::*:role/wordmates-*",
-      "Condition": {
-        "ArnEquals": { "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole" }
-      }
-    },
-    {
       "Sid": "GiveRoleToFunction",
       "Effect": "Allow",
       "Action": "iam:PassRole",
       "Resource": "arn:aws:iam::*:role/wordmates-*",
-      "Condition": { "StringEquals": { "iam:PassedToService": "lambda.amazonaws.com" } }
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "lambda.amazonaws.com"
+        }
+      }
     },
     {
       "Sid": "ServicesWithGeneratedNames",
       "Effect": "Allow",
-      "Action": ["apigateway:*", "cloudfront:*"],
+      "Action": [
+        "apigateway:*",
+        "cloudfront:*"
+      ],
       "Resource": "*"
     },
     {
       "Sid": "CostWarnings",
       "Effect": "Allow",
-      "Action": ["budgets:ViewBudget", "budgets:ModifyBudget", "budgets:ListTagsForResource", "budgets:TagResource", "budgets:UntagResource"],
+      "Action": [
+        "budgets:ViewBudget",
+        "budgets:ModifyBudget",
+        "budgets:ListTagsForResource",
+        "budgets:TagResource",
+        "budgets:UntagResource"
+      ],
       "Resource": "*"
     }
   ]

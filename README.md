@@ -58,7 +58,7 @@ Typed answers allow for the way teachers write lists:
 
 ## Put it on AWS
 
-One command puts the app on AWS with an `https` address, so classmates can join from anywhere:
+[Terraform](https://developer.hashicorp.com/terraform) puts the app on AWS with an `https` address, so classmates can join from anywhere:
 
 | Part | AWS service |
 |---|---|
@@ -67,16 +67,33 @@ One command puts the app on AWS with an `https` address, so classmates can join 
 | Live games | The same Lambda function, behind an API Gateway WebSocket API |
 | Players, lists and points | A private S3 bucket that keeps older versions for a month |
 
-1. Create an [AWS account](https://aws.amazon.com/free/) and a separate user for deploying, as described below. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), version 2.32 or newer.
-2. Run `aws login`, choose `eu-central-1` (Frankfurt) if asked for a region, and sign in in the browser as that user.
-3. Run `npm run aws:deploy`. The first time takes several minutes. To bring the players, points and lists from your computer along, use `npm run aws:deploy -- --with-data`.
-4. Add the redirect URI it prints to your [Google client](https://console.cloud.google.com/auth/clients). If the client ID and secret weren't in `.env` yet, add them and run step 3 again.
+1. Create an [AWS account](https://aws.amazon.com/free/) and a separate user for deploying, as described below.
+2. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), version 2.32 or newer, and [Terraform](https://developer.hashicorp.com/terraform/install), version 1.9 or newer.
+3. Run `aws login`, choose `eu-central-1` (Frankfurt) if asked for a region, and sign in in the browser as that user.
+4. In the app's folder:
+   ```sh
+   npm install
+   cd terraform
+   cp terraform.tfvars.example terraform.tfvars    # then fill it in
+   terraform init
+   terraform apply
+   ```
+   Terraform lists what it will create and waits for you to type `yes`. The first time takes several minutes.
+5. Add the `google_redirect_uri` it prints to your [Google client](https://console.cloud.google.com/auth/clients). If the client ID and secret weren't in `terraform.tfvars` yet, add them and run `terraform apply` again.
 
-Run `npm run aws:deploy` again after every update of the app or change in `.env`. Keep `PUBLIC_URL` as it is; the hosted app finds its own address.
+To bring the players, points and lists from your computer along, run this in the `terraform` folder before anyone uses the hosted app. It never replaces data that is already there:
+
+```sh
+aws s3api put-object --bucket "$(terraform output -raw data_bucket)" --key db.json --body ../data/db.json --if-none-match '*'
+```
+
+After every update of the app or change of a setting, run `npm install` in the app's folder and `terraform apply` in `terraform` again.
+
+**Keep `terraform/terraform.tfstate`.** Terraform records there what it created, and can't update or remove the app without it. Deploy from one computer and back the file up somewhere private: it and `terraform.tfvars` contain the Google client secret. Git ignores both.
 
 ### A separate user for deploying
 
-The root user can do anything, including closing the account, so the deploy command refuses to run as root. Sign in to the [AWS console](https://console.aws.amazon.com/) as root once to set this up:
+The root user can do anything, including closing the account, so the Terraform setup refuses to run as root. Sign in to the [AWS console](https://console.aws.amazon.com/) as root once to set this up:
 
 1. **Protect root:** under your account name, **Security credentials**, add an MFA device and make sure there are no access keys.
 2. **Create the permissions:** in **IAM**, **Policies**, **Create policy**, **JSON**, paste [`aws/deploy-policy.json`](aws/deploy-policy.json) and name it `wordmates-deploy`.
@@ -84,19 +101,19 @@ The root user can do anything, including closing the account, so the deploy comm
 4. **Protect the user:** on its **Security credentials** tab, add an MFA device. Don't create access keys. `aws login` uses temporary ones.
 5. Sign out as root.
 
-The user can only change this app's stack, buckets, function and role, plus everything in API Gateway, CloudFront and budgets, where names can't be limited in advance. Protect it like an administrator anyway: it decides which permissions the app's role gets.
+The user can only change this app's buckets, function, logs and role, plus everything in API Gateway, CloudFront and budgets, where names can't be limited in advance. Protect it like an administrator anyway: it decides which permissions the app's role gets.
 
 ### Costs and removal
 
-**Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. The first address in `ADMIN_EMAILS`, or `BUDGET_EMAIL` if set, gets an email when a month's costs pass 1, 5 and 10 dollars. These are warnings and don't stop anything. AWS updates costs only a few times a day, so they can arrive hours late.
+**Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. The first address in `admin_emails`, or `budget_email` if set, gets an email when a month's costs pass 1, 5 and 10 dollars. These are warnings and don't stop anything. AWS updates costs only a few times a day, so they can arrive hours late.
 
-**To take it offline,** empty the site and live buckets and delete the `wordmates` stack in the CloudFormation console. The bucket with players and points stays until you delete it yourself.
+**To take it offline,** run `terraform destroy`. It removes everything except the bucket with players and points, and ends with the error `BucketNotEmpty` for that one. Empty and delete that bucket in the S3 console if you no longer want the data.
 
 `npm run aws:try` runs the AWS version on your computer, without an AWS account and with the test login. It forgets everything when stopped.
 
 ## Settings
 
-Set these in `.env`, which is never committed, or as environment variables.
+For the app on your computer, set these in `.env`, which is never committed, or as environment variables. The settings of the hosted app are in `terraform/terraform.tfvars`.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -105,9 +122,6 @@ Set these in `.env`, which is never committed, or as environment variables.
 | `PUBLIC_URL` | `http://localhost:3000` | The address people use |
 | `PORT` | `3000` | Port to listen on |
 | `DATA_FILE` | `data/db.json` | Where players, lists and points are saved |
-| `AWS_REGION` | `eu-central-1` | Where `npm run aws:deploy` puts the app |
-| `TIME_ZONE` | your computer's | When a new day starts in the hosted app |
-| `BUDGET_EMAIL` | first administrator | Who gets the AWS cost warnings |
 
 To start from scratch, stop the server and delete `data/db.json`.
 
@@ -115,7 +129,8 @@ To start from scratch, stop the server and delete `data/db.json`.
 
 - `server/`: HTTP API, daily challenge, live rooms, and `store.js`, the only code that touches saved data
 - `server/auth.js`: Google login, sessions and invitations
-- `aws/`: the same routes and games run by Lambda, the AWS setup (`template.yaml`) and `deploy.js`
+- `aws/`: the same routes and games run by Lambda
+- `terraform/`: the AWS setup
 - `public/`: the browser app, plain JavaScript with no build step
 - `public/shared/`: question building and answer checking, used by both sides
 - `npm test` runs the tests
