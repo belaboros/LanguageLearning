@@ -113,7 +113,7 @@ Then get the version to deploy:
 git fetch
 git switch main
 git pull
-npm install
+npm ci
 ```
 
 > **Until [pull request 2](https://github.com/belaboros/LanguageLearning/pull/2) is merged,** the AWS version isn't on `main`. Use `git switch claude/project-thread-h3xhbt` instead of `git switch main`.
@@ -222,7 +222,7 @@ In the `LanguageLearning` folder:
 git fetch
 git switch main
 git pull
-npm install
+npm ci
 aws login
 cd terraform
 terraform init
@@ -233,7 +233,7 @@ Read the summary before you type `yes`. **If it says that `aws_s3_bucket.data` w
 
 After changing only `terraform.tfvars`, `aws login` and `terraform apply` are enough.
 
-**To go back to an earlier version,** find it with `git log --oneline`, run `git switch --detach <version>` and `npm install`, and apply again. Players and points stay as they are.
+**To go back to an earlier version,** find it with `git log --oneline`, run `git switch --detach <version>` and `npm ci`, and apply again. Players and points stay as they are.
 
 When you're done, `aws logout` ends the sign-in on your computer.
 
@@ -244,7 +244,7 @@ When you're done, `aws logout` ends the sign-in on your computer.
 | `You are signed in as the root user` | Run `aws logout`, then `aws login` as `wordmates-deployer`. |
 | `No valid credential sources found` or an expired session | Run `aws login` again. |
 | `AccessDenied` or `not authorized` | Compare the `wordmates-deploy` policy in AWS with [`aws/deploy-policy.json`](../../aws/deploy-policy.json). If they match, the file lacks a permission. Don't switch to root. |
-| `Run "npm install" in the main folder first` | Do that, then apply again. |
+| `Run "npm ci" in the main folder first` | Do that, then apply again. |
 | Google shows `redirect_uri_mismatch` | Compare the URI in the Google client with `terraform output google_redirect_uri`. If it is right, wait for Google's change to take effect. |
 | The app says "Signing in did not work" | Check the client ID and secret in `terraform.tfvars` and apply again. |
 | `terraform apply` stopped halfway | Fix the cause and run it again. It continues where it stopped. |

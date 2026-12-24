@@ -19,7 +19,7 @@ data "archive_file" "code" {
   lifecycle {
     precondition {
       condition     = fileexists("${local.root}/node_modules/ws/package.json")
-      error_message = "Run \"npm install\" in the main folder first."
+      error_message = "Run \"npm ci\" in the main folder first."
     }
   }
 }
