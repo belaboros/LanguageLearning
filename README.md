@@ -67,12 +67,26 @@ One command puts the app on AWS with an `https` address, so classmates can join 
 | Live games | The same Lambda function, behind an API Gateway WebSocket API |
 | Players, lists and points | A private S3 bucket that keeps older versions for a month |
 
-1. Create an [AWS account](https://aws.amazon.com/free/) and install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), version 2.32 or newer.
-2. Run `aws login`, choose `eu-central-1` (Frankfurt) if asked for a region, and sign in in the browser.
+1. Create an [AWS account](https://aws.amazon.com/free/) and a separate user for deploying, as described below. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), version 2.32 or newer.
+2. Run `aws login`, choose `eu-central-1` (Frankfurt) if asked for a region, and sign in in the browser as that user.
 3. Run `npm run aws:deploy`. The first time takes several minutes. To bring the players, points and lists from your computer along, use `npm run aws:deploy -- --with-data`.
 4. Add the redirect URI it prints to your [Google client](https://console.cloud.google.com/auth/clients). If the client ID and secret weren't in `.env` yet, add them and run step 3 again.
 
 Run `npm run aws:deploy` again after every update of the app or change in `.env`. Keep `PUBLIC_URL` as it is; the hosted app finds its own address.
+
+### A separate user for deploying
+
+The root user can do anything, including closing the account, so the deploy command refuses to run as root. Sign in to the [AWS console](https://console.aws.amazon.com/) as root once to set this up:
+
+1. **Protect root:** under your account name, **Security credentials**, add an MFA device and make sure there are no access keys.
+2. **Create the permissions:** in **IAM**, **Policies**, **Create policy**, **JSON**, paste [`aws/deploy-policy.json`](aws/deploy-policy.json) and name it `wordmates-deploy`.
+3. **Create the user:** in **IAM**, **Users**, **Create user**, name it `wordmates-deployer`, allow console access, and attach the policies `wordmates-deploy` and `SignInLocalDevelopmentAccess`.
+4. **Protect the user:** on its **Security credentials** tab, add an MFA device. Don't create access keys. `aws login` uses temporary ones.
+5. Sign out as root.
+
+The user can only change this app's stack, buckets, function and role, plus everything in API Gateway, CloudFront and budgets, where names can't be limited in advance. Protect it like an administrator anyway: it decides which permissions the app's role gets.
+
+### Costs and removal
 
 **Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. The first address in `ADMIN_EMAILS`, or `BUDGET_EMAIL` if set, gets an email when a month's costs pass 1, 5 and 10 dollars. These are warnings and don't stop anything. AWS updates costs only a few times a day, so they can arrive hours late.
 

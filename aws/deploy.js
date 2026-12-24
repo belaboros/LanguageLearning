@@ -29,12 +29,16 @@ if (!env.ADMIN_EMAILS?.trim()) stop('ADMIN_EMAILS is missing in .env.');
 if (!existsSync(join(ROOT, 'node_modules/ws'))) stop('Run "npm install" first.');
 
 let account;
+let user;
 try {
-  account = quietly('sts', 'get-caller-identity', '--query', 'Account');
+  [account, user] = quietly('sts', 'get-caller-identity', '--query', '[Account,Arn]').split(/\s+/);
 } catch (error) {
   stop(error.code === 'ENOENT' ? 'The AWS CLI is not installed. See the README.' : `The AWS CLI is not signed in to your account. See the README.\n${error.stderr}`);
 }
-console.log(`Deploying to AWS account ${account}, region ${region}.`);
+if (user.endsWith(':root')) {
+  stop('You are signed in as the root user, which should not be used for this.\nCreate a separate user as the README describes, then run "aws logout" and "aws login".');
+}
+console.log(`Deploying to AWS account ${account}, region ${region}, as ${user.split('/').at(-1)}.`);
 
 /** The AWS CLI prints "None" for a stack that was never completed. */
 const readOutput = (name) => {
