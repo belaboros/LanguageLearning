@@ -112,7 +112,7 @@ cd LanguageLearning
 
 If you already have the folder, open a terminal in it and run `git status` first. If it lists changed files that you want to keep, commit them before you continue.
 
-Then get the version to deploy, which is on the branch `main`:
+Then get the version to deploy:
 
 ```sh
 git fetch
