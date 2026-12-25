@@ -12,3 +12,6 @@ data/
 # Backups made by the scripts in script/
 backup-*.zip
 backup-*.zip.enc
+
+# Files opened by script/20_unzip_backup.sh
+backup_restored/

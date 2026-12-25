@@ -262,13 +262,15 @@ The backups go into the folder that contains `LanguageLearning`. To choose anoth
 
 Each script asks for a password and encrypts the backup with it. **Keep the password in your password manager.** Without it, nobody can open the backup, including you. Delete older backups that end in `.zip`, because they aren't encrypted.
 
-To open a backup, decrypt it and then unzip it. The files of the first one belong in the `LanguageLearning` folder:
+To open a backup, give its file name to [`20_unzip_backup.sh`](../../script/20_unzip_backup.sh):
 
 ```sh
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in backup-<time>-git.zip.enc -out backup.zip
+script/20_unzip_backup.sh ../backup-<time>-git.zip.enc
 ```
 
-Delete `backup.zip` afterwards. The original files on your computer aren't encrypted by this, so also turn on FileVault on a Mac (**System Settings > Privacy & Security**), or your system's disk encryption.
+It asks for the password and puts the files in a new folder, `backup_restored`, next to the backup. To restore a `-git` backup, copy the files you need from there to the same places in the `LanguageLearning` folder. **Don't replace a newer `terraform.tfstate` with an old one,** or Terraform loses track of later changes. Delete `backup_restored` when you're done, because its files aren't encrypted.
+
+The original files on your computer aren't encrypted by this, so also turn on FileVault on a Mac (**System Settings > Privacy & Security**), or your system's disk encryption.
 
 AWS also keeps replaced versions of the hosted data for 30 days.
 
