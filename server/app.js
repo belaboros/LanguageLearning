@@ -27,6 +27,9 @@ const TYPES = {
 /** Lambda packs the JSON answer into JSON again, which makes quotes longer, so measure it that way. */
 const sentBytes = (decks) => Buffer.byteLength(JSON.stringify(JSON.stringify(decks)));
 
+// What the pages may load. The scripts and data all come from this server.
+export const CONTENT_POLICY = "default-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
 class HttpError extends InputError {
   constructor(status, message) {
     super(message);
@@ -61,8 +64,9 @@ const profile = (body) => ({ name: text(body.name, 20, 'Your name'), avatar: tex
 /**
  * Answers one HTTP request.
  * @param disconnect (playerId) => void, ends a player's live connection
+ * @param log        (event, details) => void, told about sign-ins, refusals and administrators' changes
  */
-export function createHandler(store, { auth, disconnect }) {
+export function createHandler(store, { auth, disconnect, log = () => {} }) {
   const meView = (player) => {
     const { id, name, avatar, email, suggestedName, course, stats } = player;
     return {
@@ -105,8 +109,8 @@ export function createHandler(store, { auth, disconnect }) {
 
   const nameOf = (id) => store.data.players[id]?.name ?? null;
 
-  const inviteView = ({ code, note, email, invitedBy, created, expires, usedBy }) => ({
-    ...{ code, note, email, created, usedBy },
+  const inviteView = ({ id, code, note, email, invitedBy, created, expires, usedBy }) => ({
+    ...{ id, code, note, email, created, usedBy },
     invitedBy: nameOf(invitedBy),
     expired: !usedBy && expires < Date.now(),
   });
@@ -123,12 +127,12 @@ export function createHandler(store, { auth, disconnect }) {
       const note = text(body.note, 40, 'The name');
       const email = body.email ? cleanEmail(text(body.email, 200, 'The email address')) : null;
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'That email address is not complete.');
-      return inviteView(store.createInvitation({ note, email, invitedBy: player.id }));
+      return inviteView(store.createInvitation({ note, email, invitedBy: player.id, mode: auth.mode }));
     },
     'DELETE /api/admin/invitations': ({ query }) => {
-      const invitation = need(store.invitation(query.get('code')), 404, 'That invitation no longer exists.');
+      const invitation = need(store.invitationById(query.get('id')), 404, 'That invitation no longer exists.');
       if (invitation.usedBy) throw new HttpError(409, 'That invitation was already used.');
-      store.deleteInvitation(invitation.code);
+      store.deleteInvitation(invitation.id);
       return {};
     },
     'POST /api/admin/access': ({ body }) => {
@@ -215,7 +219,9 @@ export function createHandler(store, { auth, disconnect }) {
     const body = req.method === 'GET' ? {} : await readBody(req);
     // Someone who has just registered must choose a name before anything else.
     if (!player.name && !['PATCH /api/me', 'POST /api/claim'].includes(key)) throw new HttpError(403, 'Choose a name first.');
-    return route({ player, body, query: url.searchParams });
+    const result = route({ player, body, query: url.searchParams });
+    if (isAdminRoute && req.method !== 'GET') log('admin', { action: key, player: player.id, member: body.id, blocked: body.blocked });
+    return result;
   }
 
   /** Signing in and out. These are page visits, so they answer with redirects. */
@@ -231,7 +237,10 @@ export function createHandler(store, { auth, disconnect }) {
         return redirect(location, cookie);
       }
       if (key === 'GET /auth/google/callback' && auth.mode === 'google') {
+        const before = Object.keys(store.data.players).length;
         const player = await auth.finishGoogle(req, url.searchParams);
+        const joined = Object.keys(store.data.players).length > before;
+        log('signed-in', { player: player.id, joined, admin: auth.isAdmin(player) });
         return redirect('/', auth.startSession(player), auth.clearLogin);
       }
       if (key === 'POST /auth/test' && auth.mode === 'test') {
@@ -244,10 +253,21 @@ export function createHandler(store, { auth, disconnect }) {
         if (player) disconnect(player.id);
         return redirect('/', cookie);
       }
+      if (key === 'POST /auth/logout-everywhere') {
+        const player = auth.playerFrom(req);
+        const cookie = auth.endSession(req);
+        if (player) {
+          store.deleteSessionsOf(player.id);
+          disconnect(player.id);
+          log('signed-out-everywhere', { player: player.id });
+        }
+        return redirect('/', cookie);
+      }
     } catch (error) {
       if (error instanceof HttpError) throw error;
       const reason = error instanceof LoginError ? error.reason : 'failed';
       if (reason === 'failed') console.error(`Login failed: ${error.message}`);
+      log('refused', { path: url.pathname, reason });
       return redirect(`/#/login/${reason}`, auth.clearLogin);
     }
     throw new HttpError(404, 'Not found.');
@@ -267,6 +287,7 @@ export function createHandler(store, { auth, disconnect }) {
     res.writeHead(200, {
       'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream',
       'Cache-Control': 'no-cache',
+      'Content-Security-Policy': CONTENT_POLICY,
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'same-origin',
@@ -286,6 +307,7 @@ export function createHandler(store, { auth, disconnect }) {
     } catch (error) {
       const known = error instanceof InputError;
       if (!known) console.error(error);
+      if ([401, 403].includes(error.status)) log('refused', { path: String(req.url).split('?')[0].slice(0, 100), status: error.status, player: auth.playerFrom(req)?.id });
       res.writeHead(known ? error.status : 500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: known ? error.message : 'Something went wrong on the server.' }));
     }

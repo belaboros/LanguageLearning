@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 const SESSION_COOKIE = 'wordmates_session';
 const LOGIN_COOKIE = 'wordmates_login';
 const SESSION_DAYS = 90;
+const ADMIN_SESSION_DAYS = 7;
 const LOGIN_MINUTES = 10;
 const GOOGLE = {
   authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -30,7 +31,7 @@ function readIdToken(token) {
 }
 
 export class LoginError extends Error {
-  /** @param reason shown by the login screen: 'not-invited', 'invite-used', 'blocked' or 'failed' */
+  /** @param reason shown by the login screen: 'not-invited', 'invite-used', 'blocked', 'other-admin' or 'failed' */
   constructor(reason, detail) {
     super(detail ?? reason);
     this.reason = reason;
@@ -69,12 +70,10 @@ export class Auth {
 
   startSession(player) {
     const secret = randomText();
-    this.store.saveSession(sha256(secret), {
-      playerId: player.id,
-      mode: this.mode,
-      expires: Date.now() + SESSION_DAYS * 86400000,
-    });
-    return this.cookie(SESSION_COOKIE, secret, SESSION_DAYS * 86400);
+    const days = this.isAdmin(player) ? ADMIN_SESSION_DAYS : SESSION_DAYS;
+    const started = Date.now();
+    this.store.saveSession(sha256(secret), { playerId: player.id, mode: this.mode, started, expires: started + days * 86400000 });
+    return this.cookie(SESSION_COOKIE, secret, days * 86400);
   }
 
   /** The name under which the browser's session is saved, or null if it sent none. */
@@ -92,7 +91,11 @@ export class Auth {
     const session = sessionKey && this.store.session(sessionKey);
     if (!session || session.mode !== this.mode || session.expires < Date.now()) return null;
     const player = this.store.data.players[session.playerId];
-    return player && !player.blocked ? player : null;
+    if (!player || player.blocked) return null;
+    // Also for sessions from before this rule, and for members who became administrators.
+    const started = session.started ?? session.expires - SESSION_DAYS * 86400000;
+    if (this.isAdmin(player) && started + ADMIN_SESSION_DAYS * 86400000 < Date.now()) return null;
+    return player;
   }
 
   endSession(req) {
@@ -181,6 +184,10 @@ export class Auth {
     const { store } = this;
     const address = cleanEmail(email);
     const players = Object.values(store.data.players);
+    // If an administrator's address ever gets a new owner, they must not become administrator.
+    if (sub && this.adminEmails.has(address) && players.some((p) => p.email === address && p.sub && p.sub !== sub)) {
+      throw new LoginError('other-admin');
+    }
     // Google's id is permanent, while an address can change hands. Match the address only for
     // players who have never used Google here.
     const known =
@@ -209,6 +216,8 @@ export class Auth {
   }
 
   usable(invitation) {
-    return !invitation.usedBy && invitation.expires > Date.now();
+    const { usedBy, expires, mode } = invitation;
+    // One made with the test login, where anyone can be administrator, must not work with Google.
+    return !usedBy && expires > Date.now() && (!mode || mode === this.mode);
   }
 }

@@ -37,4 +37,9 @@ locals {
   name    = "wordmates-app"
   root    = "${path.module}/.."
   account = data.aws_caller_identity.current.account_id
+
+  # The most that the app's roles can ever do. The deploy user may only create roles with this limit.
+  boundary = "arn:aws:iam::${local.account}:policy/wordmates-boundary"
+
+  alert_email = coalesce(var.budget_email, var.admin_emails[0])
 }

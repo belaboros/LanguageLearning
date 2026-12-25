@@ -10,4 +10,5 @@ google_client_secret = ""
 # region       = "eu-central-1"
 # time_zone    = "Europe/Budapest"
 # max_parallel_runs = 20 # limits costs, but new AWS accounts refuse it. See docs/install.
-# budget_email = "you@example.com" # gets the cost warnings, otherwise the first administrator
+# monthly_cost_limit = 5 # US dollars. Above this, the app is switched off
+# budget_email = "you@example.com" # gets the cost warnings and alarms, otherwise the first administrator

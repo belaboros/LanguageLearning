@@ -29,7 +29,8 @@ Google accepts plain `http` only for `localhost`, so phones can't use Google log
 ## Who can join
 
 - **Administrators** are the Google accounts in `ADMIN_EMAILS`. Only they can invite people, see the members and remove access, on the **Members** page.
-- **Everyone else needs an invitation link.** It works once and for 14 days, and can be limited to one Google account.
+- **Everyone else needs an invitation link.** It is shown only once, works once and for 14 days, and can be limited to one Google account.
+- **Signing in again** is needed after 7 days for administrators and 90 days for everyone else. The profile page can sign out all devices.
 
 ## What's in it
 
@@ -69,7 +70,7 @@ Typed answers allow for the way teachers write lists:
 
 **[How to deploy it, step by step](docs/install/00_deployment.md)**, from creating the AWS account to updating and removing the app.
 
-**Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. The first address in `admin_emails`, or `budget_email` if set, gets an email when a month's costs pass 1, 5 and 10 dollars. These are warnings and don't stop anything. AWS updates costs only a few times a day, so they can arrive hours late.
+**Costs.** New AWS customers get a free plan for 6 months. After that, the account has to be upgraded to a paid one within 90 days or AWS deletes it with everything in it. A few classmates should then cost well under a dollar a month. The first address in `admin_emails`, or `budget_email` if set, gets an email when a month's costs pass 1, 5 and 10 dollars. Above 5 dollars the app switches itself off. AWS updates costs only about once a day, so an attack can cost more before that.
 
 `npm run aws:try` runs the AWS version on your computer, without an AWS account and with the test login. It forgets everything when stopped.
 
