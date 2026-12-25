@@ -1,6 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Read-only access for the weekly security scan of Wordmates, and a private place for its results.
+  Read-only access for the weekly security scan of Wordmates, a private place for its results, and
+  a record of who changed what in the account.
   See docs/security/automatic-scans.md in the repository.
 
 # Nothing here is named "wordmates-...", so that wordmates-deployer can't change it.
@@ -108,6 +109,64 @@ Resources:
             Action: s3:*
             Resource: [!GetAtt Reports.Arn, !Sub "${Reports.Arn}/*"]
             Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  # Who changed what in the account, in all regions. AWS itself shows only the last 90 days. The
+  # first trail of an account is free, apart from a few cents a month for storage.
+
+  TrailFiles:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "scan-wordmates-trail-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-after-a-year
+            Status: Enabled
+            ExpirationInDays: 365
+
+  TrailFilesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref TrailFiles
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TrailChecksBucket
+            Effect: Allow
+            Principal: { Service: cloudtrail.amazonaws.com }
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt TrailFiles.Arn
+            Condition: { StringEquals: { "aws:SourceArn": !Sub "arn:aws:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/scan-wordmates" } }
+          - Sid: TrailWrites
+            Effect: Allow
+            Principal: { Service: cloudtrail.amazonaws.com }
+            Action: s3:PutObject
+            Resource: !Sub "${TrailFiles.Arn}/AWSLogs/${AWS::AccountId}/*"
+            Condition:
+              StringEquals:
+                "aws:SourceArn": !Sub "arn:aws:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/scan-wordmates"
+                "s3:x-amz-acl": bucket-owner-full-control
+          - Sid: OnlyEncryptedConnections
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt TrailFiles.Arn, !Sub "${TrailFiles.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  Trail:
+    Type: AWS::CloudTrail::Trail
+    DependsOn: TrailFilesPolicy
+    Properties:
+      TrailName: scan-wordmates
+      S3BucketName: !Ref TrailFiles
+      IsLogging: true
+      IsMultiRegionTrail: true
+      IncludeGlobalServiceEvents: true
+      EnableLogFileValidation: true
 
   Topic:
     Type: AWS::SNS::Topic

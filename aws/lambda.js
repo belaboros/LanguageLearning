@@ -3,6 +3,7 @@
 import * as gateway from '@aws-sdk/client-apigatewaymanagementapi';
 import * as lambda from '@aws-sdk/client-lambda';
 import * as s3 from '@aws-sdk/client-s3';
+import * as ssm from '@aws-sdk/client-ssm';
 import { createAwsApp } from './app.js';
 import { S3Blobs } from './blobs.js';
 
@@ -13,6 +14,11 @@ env.TZ = env.TIME_ZONE;
 const s3Client = new s3.S3Client({});
 const lambdaClient = new lambda.LambdaClient({});
 const gatewayClient = new gateway.ApiGatewayManagementApiClient({ endpoint: env.SOCKET_ENDPOINT });
+
+// Not in the function's settings, because everyone who may look at the settings could read it there.
+const { Parameter: clientSecret } = await new ssm.SSMClient({}).send(
+  new ssm.GetParameterCommand({ Name: env.GOOGLE_CLIENT_SECRET_PARAMETER, WithDecryption: true }),
+);
 
 /** @returns false if the connection no longer exists */
 async function toConnection(command) {
@@ -38,7 +44,7 @@ const app = createAwsApp({
     ),
   auth: {
     clientId: env.GOOGLE_CLIENT_ID,
-    clientSecret: env.GOOGLE_CLIENT_SECRET,
+    clientSecret: clientSecret.Value,
     publicUrl: env.PUBLIC_URL,
     adminEmails: env.ADMIN_EMAILS.split(','),
   },

@@ -276,12 +276,12 @@ AWS also keeps replaced versions of the hosted data for 30 days.
 
 ## 7. Deploy an update
 
-**If a file in the table below changed since you last deployed,** update AWS first. Otherwise `terraform apply` stops with `AccessDenied` or `NoSuchEntity`, or the emergency stop doesn't work. Sign in to the AWS console as root and go to **IAM > Policies**. Open each policy, click **Edit**, and replace its text with the whole file. If a policy doesn't exist yet, create it as in [section 1.3](#13-create-a-user-for-deploying). Then sign out of root.
+**If a file in the table below changed since you last deployed,** update AWS first. Otherwise `terraform apply` stops with `AccessDenied` or `NoSuchEntity`, the emergency stop doesn't work, or the app doesn't start. Sign in to the AWS console as root and go to **IAM > Policies**. Open each policy, click **Edit**, and replace its text with the whole file. If a policy doesn't exist yet, create it as in [section 1.3](#13-create-a-user-for-deploying). Then sign out of root.
 
 | Policy in AWS | File | Last changed |
 |---|---|---|
-| `wordmates-boundary` | [`aws/boundary-policy.json`](../../aws/boundary-policy.json) | 25 December 2026, for the emergency stop |
-| `wordmates-deploy` | [`aws/deploy-policy.json`](../../aws/deploy-policy.json) | 25 December 2026, for the emergency stop |
+| `wordmates-boundary` | [`aws/boundary-policy.json`](../../aws/boundary-policy.json) | 25 December 2026, for the encrypted Google secret |
+| `wordmates-deploy` | [`aws/deploy-policy.json`](../../aws/deploy-policy.json) | 25 December 2026, for the encrypted Google secret |
 
 If the emergency stop is new for you, also do sections [6.6](#66-confirm-the-alarm-emails) and [6.7](#67-try-the-emergency-stop) after deploying.
 

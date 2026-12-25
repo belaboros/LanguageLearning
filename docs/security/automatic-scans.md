@@ -26,17 +26,21 @@ You need the user `wordmates-deployer` from the [deployment guide](../install/00
 
 ### 1. Give the scan read-only access
 
-This creates a role that can read the account's settings, and a private bucket and an email topic for the results. No AWS key is created. GitHub proves its identity to AWS at each run, and AWS accepts only this repository's `main` branch.
+This creates a role that can read the account's settings, a private bucket and an email topic for the results, and a [CloudTrail](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html) record of who changed what in the account. The record is kept for a year in a second private bucket, and should cost a few cents a month. No AWS key is created. GitHub proves its identity to AWS at each run, and AWS accepts only this repository's `main` branch.
 
 1. Download [`security/aws-scan.yaml`](../../security/aws-scan.yaml).
 2. Sign in to the AWS console as root, because `wordmates-deployer` may not create such roles. Open [CloudFormation in Frankfurt](https://eu-central-1.console.aws.amazon.com/cloudformation/home?region=eu-central-1#/stacks/create).
 3. Choose **Upload a template file**, select the file, and click **Next**.
 4. Name the stack `scan-wordmates`, enter your **Email**, and leave the rest as it is.
 5. Click **Next**, tick the box that says IAM resources will be created, then **Next** and **Submit**.
-6. When the status is `CREATE_COMPLETE`, copy **RoleArn** from the **Outputs** tab. Sign out of root.
-7. Open the email from AWS Notifications and click **Confirm subscription**. Without this you get no results.
+6. When the status is `CREATE_COMPLETE`, copy **RoleArn** from the **Outputs** tab.
+7. While you're signed in as root, open [Block Public Access for this account](https://eu-central-1.console.aws.amazon.com/s3/settings) in S3 and turn on **Block all public access**. The app doesn't need any.
+8. Sign out of root.
+9. Open the email from AWS Notifications and click **Confirm subscription**. Without this you get no results.
 
 If the stack fails because of `AccessAnalyzer`, your kind of account doesn't have it. Delete the stack and create it again with **AccessAnalyzer** set to `no`. Prowler still runs.
+
+**When `security/aws-scan.yaml` changes later,** sign in as root, select the stack `scan-wordmates`, and choose **Update stack**. Replace the template with the new file, and keep all the settings.
 
 ### 2. Tell GitHub the role
 
@@ -48,14 +52,14 @@ If the stack fails because of `AccessAnalyzer`, your kind of account doesn't hav
 
 ## Read the results
 
-The email lists critical and high findings, new ones first. Not every finding needs a fix: Prowler measures against rules for companies. It says so if the scan did not see the app's storage or function.
+The email lists critical and high findings, new ones first. Prowler measures against rules for companies, so the email leaves out those that don't fit one small app. [`security/report.js`](../../security/report.js) lists them with the reasons, and the full report still contains them. The email says so if the scan did not see the app's storage or function.
 
 A green AWS scan on GitHub means only that the scan **ran**. The findings are only in the email and the report, because anyone can read this repository's Actions logs.
 
 ## What the scan role can see
 
-- **Can read:** the settings of everything in the account. These include the settings of the app's function, which contain the **Google client secret**.
-- **Can't read:** players, points, word lists and the app's logs.
+- **Can read:** the settings of everything in the account.
+- **Can't read:** players, points, word lists, the app's logs and the Google client secret.
 - **Can't change** anything except its own bucket, and can send mail only to its own topic.
 
 ## If something goes wrong
@@ -64,4 +68,4 @@ A green AWS scan on GitHub means only that the scan **ran**. The findings are on
 - **Nothing on Mondays:** GitHub [stops scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) of a public repository after 60 days without activity. Open the workflow and click **Enable workflow**.
 - **The repository was renamed or moved:** AWS then refuses the scan. Update the stack with the new **GitHubSubject**.
 
-**To remove the AWS access,** empty the bucket `scan-wordmates-…`, then delete the stack `scan-wordmates`.
+**To remove the AWS access,** empty the buckets `scan-wordmates-…` and `scan-wordmates-trail-…`, then delete the stack `scan-wordmates`.

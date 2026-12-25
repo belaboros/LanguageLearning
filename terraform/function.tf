@@ -24,6 +24,13 @@ data "archive_file" "code" {
   }
 }
 
+# Encrypted, and free of charge. Only the app's role and the deploy user may read it.
+resource "aws_ssm_parameter" "google_client_secret" {
+  name  = "/wordmates-app/google-client-secret"
+  type  = "SecureString"
+  value = var.google_client_secret == "" ? "not set" : var.google_client_secret # can't be empty
+}
+
 resource "aws_lambda_function" "app" {
   function_name    = local.name
   filename         = data.archive_file.code.output_path
@@ -41,14 +48,18 @@ resource "aws_lambda_function" "app" {
 
   environment {
     variables = {
-      PUBLIC_URL           = "https://${aws_cloudfront_distribution.app.domain_name}"
-      ADMIN_EMAILS         = join(",", var.admin_emails)
-      GOOGLE_CLIENT_ID     = var.google_client_id
-      GOOGLE_CLIENT_SECRET = var.google_client_secret
-      TIME_ZONE            = var.time_zone
-      DATA_BUCKET          = aws_s3_bucket.data.id
-      LIVE_BUCKET          = aws_s3_bucket.live.id
-      SOCKET_ENDPOINT      = "${replace(aws_apigatewayv2_api.live.api_endpoint, "wss://", "https://")}/live"
+      PUBLIC_URL       = "https://${aws_cloudfront_distribution.app.domain_name}"
+      ADMIN_EMAILS     = join(",", var.admin_emails)
+      GOOGLE_CLIENT_ID = var.google_client_id
+
+      # Where the secret is. The version makes the function read it again after a change.
+      GOOGLE_CLIENT_SECRET_PARAMETER = aws_ssm_parameter.google_client_secret.name
+      GOOGLE_CLIENT_SECRET_VERSION   = aws_ssm_parameter.google_client_secret.version
+
+      TIME_ZONE       = var.time_zone
+      DATA_BUCKET     = aws_s3_bucket.data.id
+      LIVE_BUCKET     = aws_s3_bucket.live.id
+      SOCKET_ENDPOINT = "${replace(aws_apigatewayv2_api.live.api_endpoint, "wss://", "https://")}/live"
     }
   }
 }
@@ -103,6 +114,18 @@ resource "aws_iam_role_policy" "app" {
         Effect   = "Allow"
         Action   = "lambda:InvokeFunction"
         Resource = "arn:aws:lambda:${var.region}:${local.account}:function:${local.name}"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = aws_ssm_parameter.google_client_secret.arn
+      },
+      {
+        # Only through the line above, to decrypt the secret
+        Effect    = "Allow"
+        Action    = "kms:Decrypt"
+        Resource  = "arn:aws:kms:${var.region}:${local.account}:key/*"
+        Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } }
       },
       {
         Effect   = "Allow"
