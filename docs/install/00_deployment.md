@@ -228,8 +228,8 @@ script/01_backupAws.sh
 
 | Script | What it saves | When to run it |
 |---|---|---|
-| [`00_backupGitHub.sh`](../../script/00_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `LanguageLearningGit_<time>.zip` | After each `terraform apply` or change of settings |
-| [`01_backupAws.sh`](../../script/01_backupAws.sh) | The players, points and lists of the hosted app, in `LanguageLearningAws_<time>.zip`. It signs you in with `aws login` first. | Regularly, once people use the app |
+| [`00_backupGitHub.sh`](../../script/00_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `backup-<time>-git.zip` | After each `terraform apply` or change of settings |
+| [`01_backupAws.sh`](../../script/01_backupAws.sh) | The players, points and lists of the hosted app, in `backup-<time>-aws.zip`. It signs you in with `aws login` first. | Regularly, once people use the app |
 
 The zips go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/00_backupGitHub.sh ~/Backups`.
 

@@ -5,7 +5,7 @@
 #   script/01_backupAws.sh [TARGET_DIR]
 #
 # Signs in with "aws login", downloads db.json from the data bucket, and creates
-# LanguageLearningAws_YYYYMMDDHHMMSS.zip in TARGET_DIR, which is the folder that contains the
+# backup-YYYYMMDDHHMMSS-aws.zip in TARGET_DIR, which is the folder that contains the
 # repository unless you name another one. Nothing on AWS is changed.
 #
 # The zip isn't encrypted and holds players' names and email addresses. Keep it private.
@@ -36,6 +36,6 @@ trap 'rm -rf "$work"' EXIT
 aws s3api get-object --bucket "$bucket" --key db.json "$work/db.json" >/dev/null ||
   fail "The download failed. NoSuchKey means that nobody has signed in to the hosted app yet."
 
-zip_file="$target/LanguageLearningAws_$(date +%Y%m%d%H%M%S).zip"
+zip_file="$target/backup-$(date +%Y%m%d%H%M%S)-aws.zip"
 (cd "$work" && zip -q "$zip_file" db.json)
 echo "Saved $zip_file"

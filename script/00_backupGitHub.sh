@@ -4,7 +4,7 @@
 #
 #   script/00_backupGitHub.sh [TARGET_DIR]
 #
-# Creates LanguageLearningGit_YYYYMMDDHHMMSS.zip in TARGET_DIR, which is the folder that
+# Creates backup-YYYYMMDDHHMMSS-git.zip in TARGET_DIR, which is the folder that
 # contains the repository unless you name another one.
 #
 # The zip isn't encrypted and can hold the Google client secret. Keep it private.
@@ -35,6 +35,6 @@ for file in terraform/terraform.tfstate terraform/terraform.tfvars .env data/db.
 done
 [ ${#found[@]} -gt 0 ] || fail "There is nothing to back up in $repo"
 
-zip_file="$target/LanguageLearningGit_$(date +%Y%m%d%H%M%S).zip"
+zip_file="$target/backup-$(date +%Y%m%d%H%M%S)-git.zip"
 zip -q "$zip_file" "${found[@]}"
 echo "Saved $zip_file"
