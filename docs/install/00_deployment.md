@@ -159,6 +159,8 @@ budget_emails = ["a@example.com", "b@example.com"]
 
 If the app is already deployed, put the address that gets these emails now first. It then stays confirmed. If another one comes first, AWS asks both to confirm again. If you used the older setting `budget_email`, move its address to the front of `budget_emails` and delete the old line. As long as `budget_email` is there, its address gets the emails too.
 
+The app answers at most **20 requests a minute, for everyone together**. After that, people see "Too many people are using the app right now" until a minute has passed since the earlier requests. Opening a screen takes 2 or 3 requests, signing in about 6, and a daily challenge 16, so 20 is enough for about one person at a time. Set `max_requests_per_minute` to allow more, up to 600. Messages in live games don't count and have their own limit.
+
 To limit costs further, you can set `max_parallel_runs`, the number of copies of the app that may run at once, for example to `20`. New AWS accounts often allow only 10 in total. AWS then refuses any number here, and that limit protects you already. To see yours, open **Lambda** in the AWS console and look for **Full account concurrency** on the dashboard.
 
 ## 6. Deploy for the first time

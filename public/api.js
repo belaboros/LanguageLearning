@@ -20,7 +20,8 @@ export async function api(method, path, body) {
     throw new Error('The server is not answering. Is it still running?');
   }
   const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  // AWS itself refuses a flood of requests, without a message for people.
+  if (!response.ok) throw Object.assign(new Error(result.error ?? 'Too many people are using the app right now. Try again in a minute.'), { status: response.status });
   return result;
 }
 

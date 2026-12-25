@@ -5,7 +5,10 @@ import { attempt, courseName, h, progressBar, select } from '../ui.js';
 export async function homeView(root, _params, reload) {
   const { me } = state;
   const course = currentCourse();
-  const daily = course ? await api('GET', `/daily?course=${encodeURIComponent(course)}`).catch(() => null) : null;
+  const daily = course ? await api('GET', `/daily?course=${encodeURIComponent(course)}`).catch((error) => {
+    if (error.status === 409) return null; // not enough words yet
+    throw error;
+  }) : null;
   const level = levelInfo(me.points);
 
   const dailyText = !daily ? 'Add more words to unlock it'

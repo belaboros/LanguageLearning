@@ -64,6 +64,19 @@ variable "budget_warnings" {
   default     = [1, 5, 10]
 }
 
+variable "max_requests_per_minute" {
+  description = <<-EOT
+    The most requests that the app answers in a minute, for everyone together. Opening a screen
+    takes 2 or 3, signing in about 6, and a daily challenge 16. Messages in live games don't count.
+  EOT
+  type        = number
+  default     = 20
+  validation {
+    condition     = var.max_requests_per_minute >= 10 && var.max_requests_per_minute <= 600 && floor(var.max_requests_per_minute) == var.max_requests_per_minute
+    error_message = "Use a whole number from 10 to 600. With fewer than 10, people could hardly sign in."
+  }
+}
+
 variable "max_parallel_runs" {
   description = <<-EOT
     The most copies of the app that may run at once, which limits what misuse can cost. -1 means
