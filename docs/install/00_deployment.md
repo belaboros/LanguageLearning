@@ -151,7 +151,7 @@ Create the file, then open it in an editor and fill it in:
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 ```
 
-The first address in `admin_emails` gets an email when a month's AWS costs pass 1, 5 and 10 dollars. Set `budget_email` to send these to someone else. They are warnings and don't stop anything.
+The first address in `admin_emails` gets an email when a month's AWS costs pass 1, 5 and 10 dollars. Set `budget_email` to send these to someone else. Passing 5 dollars also **switches the app off**. Set `monthly_cost_limit` to choose another amount. [Section 9](#9-if-the-app-was-switched-off-or-you-get-an-alarm) explains how to switch it on again.
 
 To limit costs further, you can set `max_parallel_runs`, the number of copies of the app that may run at once, for example to `20`. New AWS accounts often allow only 10 in total. AWS then refuses any number here, and that limit protects you already. To see yours, open **Lambda** in the AWS console and look for **Full account concurrency** on the dashboard.
 
@@ -199,7 +199,11 @@ Skip this step if you haven't used the app on your computer, or don't need the p
 
 The app saves its data in `data/db.json`, inside the folder you ran it from. The file isn't part of the downloaded code, so a fresh clone doesn't have it. If you ran the app from another folder, use the path to that folder's `data/db.json` in the command below.
 
-Do this before anyone signs in to the hosted app. It never replaces data that is already there. In the `terraform` folder:
+Do this before anyone signs in to the hosted app. It never replaces data that is already there.
+
+If you used `npm run dev` on a shared network, anyone there could have added players. Everyone in this file can sign in to the hosted app, so check the **Members** page afterwards and remove people you don't know.
+
+In the `terraform` folder:
 
 ```sh
 aws s3api put-object --bucket "$(terraform output -raw data_bucket)" --key db.json --body ../data/db.json --if-none-match '*'
@@ -222,7 +226,23 @@ If it fails, nothing was changed:
 2. On the **Members** page, create an invitation and open its link in a private window with another Google account.
 3. Start a live game with both players.
 
-### 6.6 Make backups
+### 6.6 Confirm the alarm emails
+
+AWS sends an email with the subject **AWS Notification - Subscription Confirmation** to the first address in `admin_emails`, or to `budget_email`. Click **Confirm subscription** in it. Without this, you get no alarms and no email when the app is switched off.
+
+### 6.7 Try the emergency stop
+
+Do this once, at a time when nobody is using the app. It really switches the app off:
+
+```sh
+aws lambda invoke --function-name wordmates-stop /dev/stdout
+```
+
+The answer must not contain `FunctionError`, and you should get the email "Wordmates was switched off". If it contains `FunctionError`, or the email says that stopping failed, compare the policy `wordmates-boundary` in AWS with [`aws/boundary-policy.json`](../../aws/boundary-policy.json).
+
+Then run `terraform apply` to switch the app on again. This takes several minutes.
+
+### 6.8 Make backups
 
 Some files aren't on GitHub. The most important one is `terraform/terraform.tfstate`, where Terraform records what it created. Without it, Terraform can't update or remove the app, so always deploy from the same computer.
 
@@ -235,18 +255,33 @@ script/01_backupAws.sh
 
 | Script | What it saves | When to run it |
 |---|---|---|
-| [`00_backupGitHub.sh`](../../script/00_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `backup-<time>-git.zip` | After each `terraform apply` or change of settings |
-| [`01_backupAws.sh`](../../script/01_backupAws.sh) | The players, points and lists of the hosted app, in `backup-<time>-aws.zip`. It signs you in with `aws login` first. | Regularly, once people use the app |
+| [`00_backupGitHub.sh`](../../script/00_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `backup-<time>-git.zip.enc` | After each `terraform apply` or change of settings |
+| [`01_backupAws.sh`](../../script/01_backupAws.sh) | The players, points and lists of the hosted app, in `backup-<time>-aws.zip.enc`. It signs you in with `aws login` first. | Regularly, once people use the app |
 
-The zips go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/00_backupGitHub.sh ~/Backups`.
+The backups go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/00_backupGitHub.sh ~/Backups`.
 
-**Keep the zips private.** They aren't encrypted, and they can contain your Google client secret and players' email addresses.
+Each script asks for a password and encrypts the backup with it. **Keep the password in your password manager.** Without it, nobody can open the backup, including you. Delete older backups that end in `.zip`, because they aren't encrypted.
 
-To restore the files of the first zip, unzip it in the `LanguageLearning` folder. AWS also keeps replaced versions of the hosted data for 30 days.
+To open a backup, decrypt it and then unzip it. The files of the first one belong in the `LanguageLearning` folder:
+
+```sh
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in backup-<time>-git.zip.enc -out backup.zip
+```
+
+Delete `backup.zip` afterwards. The original files on your computer aren't encrypted by this, so also turn on FileVault on a Mac (**System Settings > Privacy & Security**), or your system's disk encryption.
+
+AWS also keeps replaced versions of the hosted data for 30 days.
 
 ## 7. Deploy an update
 
-**Once only, if you first deployed before `wordmates-boundary` existed:** sign in to the AWS console as root. Create the policy `wordmates-boundary` as in [section 1.3](#13-create-a-user-for-deploying). Then open the policy `wordmates-deploy`, click **Edit**, and replace its text with the current [`aws/deploy-policy.json`](../../aws/deploy-policy.json). Sign out of root and continue here. Otherwise `terraform apply` stops with `AccessDenied` or `NoSuchEntity`.
+**If a file in the table below changed since you last deployed,** update AWS first. Otherwise `terraform apply` stops with `AccessDenied` or `NoSuchEntity`, or the emergency stop doesn't work. Sign in to the AWS console as root and go to **IAM > Policies**. Open each policy, click **Edit**, and replace its text with the whole file. If a policy doesn't exist yet, create it as in [section 1.3](#13-create-a-user-for-deploying). Then sign out of root.
+
+| Policy in AWS | File | Last changed |
+|---|---|---|
+| `wordmates-boundary` | [`aws/boundary-policy.json`](../../aws/boundary-policy.json) | 25 December 2026, for the emergency stop |
+| `wordmates-deploy` | [`aws/deploy-policy.json`](../../aws/deploy-policy.json) | 25 December 2026, for the emergency stop |
+
+If the emergency stop is new for you, also do sections [6.6](#66-confirm-the-alarm-emails) and [6.7](#67-try-the-emergency-stop) after deploying.
 
 In the `LanguageLearning` folder:
 
@@ -281,11 +316,45 @@ When you're done, `aws logout` ends the sign-in on your computer.
 | The app says "Signing in did not work" | Check the client ID and secret in `terraform.tfvars` and apply again. |
 | `terraform apply` stopped halfway | Fix the cause and run it again. It continues where it stopped. |
 
-Errors inside the app are in the AWS console under **CloudWatch > Log groups > `/aws/lambda/wordmates-app`**, for 14 days. `wordmates-deployer` can read them.
+Errors inside the app are in the AWS console under **CloudWatch > Log groups > `/aws/lambda/wordmates-app`**, for 60 days. `wordmates-deployer` can read them.
 
 Before you paste an error anywhere, remove secrets from it.
 
-## 9. Take the app offline
+## 9. If the app was switched off, or you get an alarm
+
+### The app was switched off
+
+This happens automatically when
+
+- the month's AWS costs pass `monthly_cost_limit`, 5 dollars by default, or
+- the pages send more than 10 GB or get more than 500,000 requests in an hour. A class needs a tiny part of that.
+
+The costs are those of the whole AWS account, before credits. **The limit isn't exact.** AWS updates costs only about once a day, so an attack can cost more before the app stops, by a rough estimate about 10 dollars a day.
+
+To switch the app on again:
+
+1. Find out why it was stopped. The email names the reason. For costs, open **Billing and Cost Management > Cost Explorer** in the AWS console as root.
+2. If the costs passed the limit, set a higher `monthly_cost_limit` in `terraform/terraform.tfvars`. AWS reports each limit only once a month, so without a new one, nothing would stop the app again this month.
+3. Run `aws login` and `terraform apply`. This takes several minutes.
+
+Any `terraform apply` switches the app on again, also one for another reason. A new month alone doesn't.
+
+### If you get an alarm
+
+These emails don't stop anything:
+
+| Alarm | Meaning | What to do |
+|---|---|---|
+| `wordmates-traffic` | Unusually many requests | Check whether a big group is playing. If not, watch the costs. To stop the app at once, use the command in [6.7](#67-try-the-emergency-stop). |
+| `wordmates-refused` | Many refused requests or sign-ins | Look at the log below. On the **Members** page, remove anyone you don't know. |
+| `wordmates-errors` | The app fails often | Look at the log below. |
+
+- **The app's log** is in **CloudWatch > Log groups > `/aws/lambda/wordmates-app`**. Lines with `"event"` show sign-ins, refused requests and administrators' changes, with the sender's internet address.
+- **Who read the players' data** is in the bucket `wordmates-logs-…`. Amazon adds the lines within a few hours.
+
+Both are deleted after 60 days.
+
+## 10. Take the app offline
 
 ```sh
 cd terraform

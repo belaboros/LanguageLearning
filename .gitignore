@@ -4,7 +4,6 @@ data/
 
 # Terraform. The state and variables hold the Google client secret.
 .terraform/
-.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 *.tfvars
@@ -12,3 +11,4 @@ data/
 
 # Backups made by the scripts in script/
 backup-*.zip
+backup-*.zip.enc

@@ -1,6 +1,6 @@
 // All saved data lives in one JSON file. Everything else in the server goes through this class,
 // so a hosted version can swap the file for a database without touching the games.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { starterDecks } from './starter-decks.js';
@@ -10,6 +10,7 @@ const KEEP_DAILIES = 30;
 const INVITATION_DAYS = 14;
 export const PRACTICE_CAP = 50;
 
+const sha256 = (text) => createHash('sha256').update(text).digest('base64url');
 const newId = (bytes = 8) => randomBytes(bytes).toString('hex');
 
 /** Local calendar date as YYYY-MM-DD. */
@@ -52,6 +53,13 @@ export class Store {
     };
     const now = Date.now();
     for (const [key, s] of Object.entries(this.data.sessions)) if (s.expires < now) delete this.data.sessions[key];
+    // Older saves hold the invitation codes themselves.
+    this.data.invitations = Object.fromEntries(
+      Object.values(this.data.invitations).map(({ code, ...i }) => {
+        const id = code ? sha256(code) : i.id;
+        return [id, { ...i, id }];
+      }),
+    );
     // Starter lists have no owner. Take them from the code, so older saves get the current ones.
     this.data.decks = [...structuredClone(starterDecks), ...this.data.decks.filter((d) => d.ownerId)];
   }
@@ -135,15 +143,25 @@ export class Store {
   }
 
   invitation(code) {
-    return Object.hasOwn(this.data.invitations, code) ? this.data.invitations[code] : null;
+    return this.invitationById(sha256(String(code)));
   }
 
-  createInvitation({ note, email, invitedBy }) {
+  invitationById(id) {
+    return Object.hasOwn(this.data.invitations, id) ? this.data.invitations[id] : null;
+  }
+
+  /**
+   * Only a hash of the code is saved, so nobody can join with a copy of the save file.
+   * @param mode how people sign in where it was made, because it is valid only there
+   * @returns the invitation with its code, which can't be shown again later
+   */
+  createInvitation({ note, email, invitedBy, mode }) {
     const code = newId(16);
+    const id = sha256(code);
     const expires = Date.now() + INVITATION_DAYS * 86400000;
-    this.data.invitations[code] = { code, note, email, invitedBy, created: this.today(), expires, usedBy: null };
+    this.data.invitations[id] = { id, note, email, invitedBy, mode, created: this.today(), expires, usedBy: null };
     this.changed();
-    return this.data.invitations[code];
+    return { ...this.data.invitations[id], code };
   }
 
   updateInvitation(invitation, changes) {
@@ -151,8 +169,8 @@ export class Store {
     this.changed();
   }
 
-  deleteInvitation(code) {
-    delete this.data.invitations[code];
+  deleteInvitation(id) {
+    delete this.data.invitations[id];
     this.changed();
   }
 

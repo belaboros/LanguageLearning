@@ -93,10 +93,12 @@ test('an invitation for one address works only for it, with or without the link'
 test('expired and cancelled invitations do not work', async () => {
   const admin = await signIn({ email: ADMIN });
   const old = await invite(admin, { note: 'Eve' });
+  assert.ok(!JSON.stringify(store.data).includes(old)); // a copy of the saved data can't be used to join
   store.invitation(old).expires = 1;
   await failsWith('invite-used', { email: 'eve@example.com' }, { invite: old });
   const cancelled = await invite(admin, { note: 'Eve' });
-  assert.equal((await json(admin.cookie, 'DELETE', `/api/admin/invitations?code=${cancelled}`)).status, 200);
+  const { id } = (await json(admin.cookie, 'GET', '/api/admin')).body.invitations[0];
+  assert.equal((await json(admin.cookie, 'DELETE', `/api/admin/invitations?id=${id}`)).status, 200);
   await failsWith('not-invited', { email: 'eve@example.com' }, { invite: cancelled });
 });
 
@@ -134,6 +136,47 @@ test('an address that moved to a different Google account does not open the old 
   await signIn({ email: 'hal@example.com', sub: 'first' }, { invite: await invite(admin, { note: 'Hal' }) });
   await failsWith('not-invited', { email: 'hal@example.com', sub: 'second' });
   assert.equal((await signIn({ email: 'renamed@example.com', sub: 'first' })).location, '/');
+});
+
+test('an administrator address that moved to a different Google account is refused', async () => {
+  await signIn({ email: ADMIN });
+  await failsWith('other-admin', { email: ADMIN, sub: 'thief' });
+});
+
+test('invitations made with the test login do not work with Google', async () => {
+  const { code } = store.createInvitation({ note: 'x', email: null, invitedBy: null, mode: 'test' });
+  await failsWith('invite-used', { email: 'lan@example.com' }, { invite: code });
+});
+
+test('invitations from older saves still work, and are no longer saved in readable form', () => {
+  const old = { code: 'abc', note: 'Old', email: null, invitedBy: null, created: '2026-12-01', expires: Date.now() + 1000, usedBy: null };
+  const upgraded = new Store(null, { data: { invitations: { abc: old } } });
+  assert.equal(upgraded.invitation('abc').note, 'Old');
+  assert.ok(!JSON.stringify(upgraded.data).includes('abc'));
+  assert.equal(new Store(null, { data: upgraded.data }).invitation('abc').note, 'Old');
+});
+
+test('administrators have to sign in again after a week, members after 90 days', async (t) => {
+  const admin = await signIn({ email: ADMIN });
+  const member = await signIn({ email: 'jo@example.com' }, { invite: await invite(admin, { note: 'Jo' }) });
+  await json(member.cookie, 'PATCH', '/api/me', { name: 'Jo', avatar: '🐸' });
+  const statuses = async () => [(await json(admin.cookie, 'GET', '/api/admin')).status, (await json(member.cookie, 'GET', '/api/state')).status];
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 6 * 86400000);
+  assert.deepEqual(await statuses(), [200, 200]);
+  Date.now.mock.mockImplementation(() => now + 8 * 86400000);
+  assert.deepEqual(await statuses(), [401, 200]);
+  Date.now.mock.mockImplementation(() => now + 91 * 86400000);
+  assert.deepEqual(await statuses(), [401, 401]);
+});
+
+test('signing out on all devices ends every session of that player only', async () => {
+  const admin = await signIn({ email: ADMIN });
+  const phone = await signIn({ email: 'kim@example.com' }, { invite: await invite(admin, { note: 'Kim' }) });
+  const laptop = await signIn({ email: 'kim@example.com' });
+  await visit('/auth/logout-everywhere', phone.cookie, { method: 'POST' });
+  const signedIn = async (p) => Boolean((await json(p.cookie, 'GET', '/api/session')).body.me);
+  assert.deepEqual(await Promise.all([phone, laptop, admin].map(signedIn)), [false, false, true]);
 });
 
 test('other websites cannot act for a signed-in player', async () => {

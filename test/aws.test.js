@@ -1,19 +1,23 @@
 // The AWS version, run against an imitation of API Gateway, Lambda and S3.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
 import { createAwsApp } from '../aws/app.js';
 import { Conflict, MemoryBlobs, update } from '../aws/blobs.js';
 import { createEmulator } from '../aws/emulator.js';
+import { CONTENT_POLICY } from '../server/app.js';
 
 const ADMIN = 'admin@example.com';
 const COURSE = 'es|hu';
+const logged = [];
 let aws, base, admin;
 
 before(async () => {
   aws = createEmulator({
     auth: { testLogin: true, publicUrl: 'http://localhost', adminEmails: [ADMIN] },
+    log: (event, details) => logged.push({ event, ...details }),
     roomOptions: { countdownMs: 5, questionMs: 400, revealMs: 5, raceRounds: 2, teamPairs: 4, teamHearts: 2 },
   });
   aws.server.listen(0);
@@ -222,4 +226,25 @@ test('a login that collides with another change does not use its Google code twi
   assert.equal(done.headers.Location, '/');
   assert.match(done.cookies[0], /; Secure$/);
   assert.equal(calls, 1);
+});
+
+test('refusals and administrators’ changes are logged, without names or invitation codes', async () => {
+  logged.length = 0;
+  const headers = { 'X-Forwarded-For': '203.0.113.5' };
+  await fetch(`${base}/api/state?secret=1`, { headers });
+  const mia = await signUp('Mia');
+  await call(mia.cookie, 'GET', '/api/admin');
+  await call(admin, 'POST', '/api/admin/access', { id: mia.id, blocked: true });
+  assert.deepEqual(logged[0], { event: 'refused', path: '/api/state', status: 401, player: undefined, from: '203.0.113.5' });
+  assert.deepEqual(logged.slice(1).map((l) => [l.event, l.action ?? l.path]), [
+    ['admin', 'POST /api/admin/invitations'],
+    ['refused', '/api/admin'],
+    ['admin', 'POST /api/admin/access'],
+  ]);
+  assert.ok(!/mia/i.test(JSON.stringify(logged)));
+});
+
+test('the pages on AWS and on a computer have the same content policy', () => {
+  const onAws = readFileSync(new URL('../terraform/address.tf', import.meta.url), 'utf8').match(/content_security_policy = "(.+)"/)[1];
+  assert.equal(onAws.replace('wss://*.cloudfront.net', 'ws: wss:'), CONTENT_POLICY);
 });

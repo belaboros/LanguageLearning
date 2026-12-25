@@ -32,9 +32,19 @@ variable "time_zone" {
 }
 
 variable "budget_email" {
-  description = "Gets the cost warnings. By default the first administrator."
+  description = "Gets the cost warnings and alarms. By default the first administrator."
   type        = string
   default     = ""
+}
+
+variable "monthly_cost_limit" {
+  description = "The app is switched off when a month's costs pass this amount, in US dollars"
+  type        = number
+  default     = 5
+  validation {
+    condition     = var.monthly_cost_limit > 0
+    error_message = "The limit must be more than 0."
+  }
 }
 
 variable "budget_warnings" {

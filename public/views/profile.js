@@ -52,6 +52,7 @@ export function profileView(root, _params, reload) {
       { class: 'signout', method: 'post', action: '/auth/logout' },
       h('small', {}, `Signed in as ${state.me.email}`),
       h('button', { class: 'btn', type: 'submit' }, 'Sign out'),
+      h('button', { class: 'btn', type: 'submit', formaction: '/auth/logout-everywhere' }, 'Sign out on all devices'),
     ),
   );
   if (isNew) name.focus();

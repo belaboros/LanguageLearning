@@ -43,6 +43,33 @@
         "logs:PutLogEvents"
       ],
       "Resource": "arn:aws:logs:*:*:log-group:/aws/lambda/wordmates-*"
+    },
+    {
+      "Sid": "StopTheFunction",
+      "Effect": "Allow",
+      "Action": "lambda:PutFunctionConcurrency",
+      "Resource": "arn:aws:lambda:*:*:function:wordmates-app"
+    },
+    {
+      "Sid": "StopRequests",
+      "Effect": "Allow",
+      "Action": "apigateway:PATCH",
+      "Resource": "arn:aws:apigateway:*::/apis/*/stages/*"
+    },
+    {
+      "Sid": "StopThePages",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:UpdateDistribution"
+      ],
+      "Resource": "arn:aws:cloudfront::*:distribution/*"
+    },
+    {
+      "Sid": "SendAlerts",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": "arn:aws:sns:*:*:wordmates-*"
     }
   ]
 }

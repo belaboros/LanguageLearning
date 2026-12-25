@@ -5,13 +5,14 @@
 #   script/01_backupAws.sh [TARGET_DIR]
 #
 # Signs in with "aws login", downloads db.json from the data bucket, and creates
-# backup-YYYYMMDDHHMMSS-aws.zip in TARGET_DIR, which is the folder that contains the
+# backup-YYYYMMDDHHMMSS-aws.zip.enc in TARGET_DIR, which is the folder that contains the
 # repository unless you name another one. Nothing on AWS is changed.
 #
-# The zip isn't encrypted and holds players' names and email addresses. Keep it private.
+# It asks for a password and encrypts the zip, which holds players' names and email addresses.
+# The deployment guide explains how to open it.
 
 set -euo pipefail
-umask 077 # only you can read the zip
+umask 077 # only you can read the backup
 
 fail() {
   echo "$1" >&2
@@ -36,6 +37,11 @@ trap 'rm -rf "$work"' EXIT
 aws s3api get-object --bucket "$bucket" --key db.json "$work/db.json" >/dev/null ||
   fail "The download failed. NoSuchKey means that nobody has signed in to the hosted app yet."
 
-zip_file="$target/backup-$(date +%Y%m%d%H%M%S)-aws.zip"
-(cd "$work" && zip -q "$zip_file" db.json)
-echo "Saved $zip_file"
+# The password is asked twice. Without it, nobody can open the backup, including you.
+backup="$target/backup-$(date +%Y%m%d%H%M%S)-aws.zip.enc"
+echo "Choose a password for this backup and keep it in your password manager."
+(cd "$work" && zip -q - db.json) | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$backup" || {
+  rm -f "$backup"
+  fail "Nothing was saved."
+}
+echo "Saved $backup"

@@ -55,13 +55,12 @@ resource "aws_lambda_function" "app" {
 
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/aws/lambda/${local.name}"
-  retention_in_days = 14
+  retention_in_days = 60 # so that the monthly security review sees everything since the last one
 }
 
 resource "aws_iam_role" "app" {
-  name = local.name
-  # The most this role can ever do. The deploy user may only create roles with this limit.
-  permissions_boundary = "arn:aws:iam::${local.account}:policy/wordmates-boundary"
+  name                 = local.name
+  permissions_boundary = local.boundary
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

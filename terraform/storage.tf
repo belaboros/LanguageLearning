@@ -23,20 +23,6 @@ resource "aws_s3_object" "site" {
   cache_control = "no-cache"
 }
 
-resource "aws_s3_bucket_policy" "site" {
-  bucket = aws_s3_bucket.site.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "cloudfront.amazonaws.com" }
-      Action    = "s3:GetObject"
-      Resource  = "${aws_s3_bucket.site.arn}/*"
-      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.app.arn } }
-    }]
-  })
-}
-
 # Players, word lists and points. Without force_destroy, AWS refuses to delete a bucket that holds
 # anything, so "terraform destroy" can't delete these.
 
@@ -83,13 +69,85 @@ resource "aws_s3_bucket_lifecycle_configuration" "live" {
   }
 }
 
-resource "aws_s3_bucket_public_access_block" "private" {
-  for_each = {
-    site = aws_s3_bucket.site.id
-    data = aws_s3_bucket.data.id
-    live = aws_s3_bucket.live.id
+# Who read or changed the players' data. Amazon writes the lines, usually within a few hours.
+
+resource "aws_s3_bucket" "logs" {
+  bucket_prefix = "wordmates-logs-"
+  force_destroy = true
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "logs" {
+  bucket = aws_s3_bucket.logs.id
+  rule {
+    id     = "delete-after-two-months"
+    status = "Enabled"
+    filter {}
+    expiration {
+      days = 60
+    }
   }
-  bucket                  = each.value
+}
+
+resource "aws_s3_bucket_logging" "data" {
+  bucket        = aws_s3_bucket.data.id
+  target_bucket = aws_s3_bucket.logs.id
+  target_prefix = "data/"
+  depends_on    = [aws_s3_bucket_policy.private]
+}
+
+# Rules for all buckets
+
+locals {
+  buckets = {
+    site = aws_s3_bucket.site
+    data = aws_s3_bucket.data
+    live = aws_s3_bucket.live
+    logs = aws_s3_bucket.logs
+  }
+  bucket_readers = {
+    site = [{
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = "${aws_s3_bucket.site.arn}/*"
+      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.app.arn } }
+    }]
+    logs = [{
+      Effect    = "Allow"
+      Principal = { Service = "logging.s3.amazonaws.com" }
+      Action    = "s3:PutObject"
+      Resource  = "${aws_s3_bucket.logs.arn}/data/*"
+      Condition = { StringEquals = { "aws:SourceAccount" = local.account } }
+    }]
+  }
+}
+
+moved {
+  from = aws_s3_bucket_policy.site
+  to   = aws_s3_bucket_policy.private["site"]
+}
+
+resource "aws_s3_bucket_policy" "private" {
+  for_each = local.buckets
+  bucket   = each.value.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(lookup(local.bucket_readers, each.key, []), [{
+      Sid       = "OnlyEncryptedConnections"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource  = [each.value.arn, "${each.value.arn}/*"]
+      Condition = { Bool = { "aws:SecureTransport" = "false" } }
+    }])
+  })
+  # AWS refuses two changes of one bucket's access at the same moment.
+  depends_on = [aws_s3_bucket_public_access_block.private]
+}
+
+resource "aws_s3_bucket_public_access_block" "private" {
+  for_each                = local.buckets
+  bucket                  = each.value.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true

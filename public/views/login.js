@@ -6,6 +6,7 @@ const PROBLEMS = {
   'invite-used': 'This invitation was already used or has expired. Ask for a new one.',
   'other-account': 'This invitation is for a different Google account. Choose the account it was sent to.',
   blocked: 'Your access was removed. Ask your group’s administrator if you think this is a mistake.',
+  'other-admin': 'This address belonged to a different Google account before, so it can’t be used here.',
   failed: 'Signing in did not work. Please try again.',
 };
 

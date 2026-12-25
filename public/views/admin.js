@@ -2,12 +2,17 @@
 import { api, state } from '../api.js';
 import { attempt, button, field, h, toast } from '../ui.js';
 
+// The link of the invitation just made. The server can't show it again.
+let latest = null;
+
 export async function adminView(root, _params, reload) {
   if (!state.me.admin) {
     root.append(h('p', { class: 'card empty' }, 'Only administrators can open this page.'));
     return;
   }
   const { invitations, members } = await api('GET', '/admin');
+  const made = latest;
+  latest = null;
   const linkFor = (code) => `${location.origin}/#/invite/${code}`;
 
   const copy = (code) =>
@@ -30,7 +35,7 @@ export async function adminView(root, _params, reload) {
   const email = h('input', { type: 'email', maxlength: 200, autocomplete: 'off' });
   const invite = (event) => {
     event.preventDefault();
-    change(() => api('POST', '/admin/invitations', { note: note.value, email: email.value }));
+    change(async () => (latest = await api('POST', '/admin/invitations', { note: note.value, email: email.value })));
   };
 
   root.append(
@@ -43,6 +48,16 @@ export async function adminView(root, _params, reload) {
       field('Google account (optional)', email, 'If you fill this in, only this account can use the invitation.'),
       h('button', { class: 'btn primary', type: 'submit' }, 'Create invitation link'),
     ),
+    made
+      ? h(
+          'section',
+          { class: 'card stack' },
+          h('h2', {}, `Link for ${made.note}`),
+          h('p', {}, 'Send it now. For safety it is shown only this once.'),
+          h('input', { readonly: true, value: linkFor(made.code), 'aria-label': `Invitation link for ${made.note}`, onfocus: (e) => e.target.select() }),
+          button('Copy link', () => copy(made.code), 'primary'),
+        )
+      : '',
     h('h2', {}, 'Open invitations'),
     invitations.length
       ? h(
@@ -57,18 +72,16 @@ export async function adminView(root, _params, reload) {
                 { class: 'about' },
                 h('strong', {}, i.note),
                 h('small', {}, [i.email, i.expired ? 'expired' : `created ${i.created}`, i.invitedBy && `by ${i.invitedBy}`].filter(Boolean).join(' · ')),
-                i.expired ? '' : h('input', { readonly: true, value: linkFor(i.code), 'aria-label': `Invitation link for ${i.note}`, onfocus: (e) => e.target.select() }),
               ),
               h(
                 'div',
                 { class: 'row' },
-                i.expired ? '' : button('Copy link', () => copy(i.code), 'small', { 'aria-label': `Copy link for ${i.note}` }),
-                button('Cancel', () => change(() => api('DELETE', `/admin/invitations?code=${i.code}`)), 'small danger', { 'aria-label': `Cancel invitation for ${i.note}` }),
+                button('Cancel', () => change(() => api('DELETE', `/admin/invitations?id=${i.id}`)), 'small danger', { 'aria-label': `Cancel invitation for ${i.note}` }),
               ),
             ),
           ),
         )
-      : h('p', { class: 'note' }, 'None. A link works once and for 14 days.'),
+      : h('p', { class: 'note' }, 'None. A link works once and for 14 days. If you lose one, cancel it and make a new one.'),
     h('h2', {}, `Members (${members.length})`),
     h(
       'ul',

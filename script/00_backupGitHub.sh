@@ -4,13 +4,14 @@
 #
 #   script/00_backupGitHub.sh [TARGET_DIR]
 #
-# Creates backup-YYYYMMDDHHMMSS-git.zip in TARGET_DIR, which is the folder that
+# Creates backup-YYYYMMDDHHMMSS-git.zip.enc in TARGET_DIR, which is the folder that
 # contains the repository unless you name another one.
 #
-# The zip isn't encrypted and can hold the Google client secret. Keep it private.
+# It asks for a password and encrypts the zip, which can hold the Google client secret. The
+# deployment guide explains how to open it.
 
 set -euo pipefail
-umask 077 # only you can read the zip
+umask 077 # only you can read the backup
 
 fail() {
   echo "$1" >&2
@@ -35,6 +36,11 @@ for file in terraform/terraform.tfstate terraform/terraform.tfvars .env data/db.
 done
 [ ${#found[@]} -gt 0 ] || fail "There is nothing to back up in $repo"
 
-zip_file="$target/backup-$(date +%Y%m%d%H%M%S)-git.zip"
-zip -q "$zip_file" "${found[@]}"
-echo "Saved $zip_file"
+# The password is asked twice. Without it, nobody can open the backup, including you.
+backup="$target/backup-$(date +%Y%m%d%H%M%S)-git.zip.enc"
+echo "Choose a password for this backup and keep it in your password manager."
+zip -q - "${found[@]}" | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$backup" || {
+  rm -f "$backup"
+  fail "Nothing was saved."
+}
+echo "Saved $backup"
