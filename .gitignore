@@ -9,3 +9,7 @@ data/
 *.tfstate.*
 *.tfvars
 *.tfplan
+
+# Backups made by the scripts in script/
+LanguageLearningGit_*.zip
+LanguageLearningAws_*.zip

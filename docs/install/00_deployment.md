@@ -215,9 +215,27 @@ If it fails, nothing was changed:
 2. On the **Members** page, create an invitation and open its link in a private window with another Google account.
 3. Start a live game with both players.
 
-### 6.6 Back up Terraform's memory
+### 6.6 Make backups
 
-Terraform records what it created in `terraform/terraform.tfstate`. Without this file it can't update or remove the app. Copy it to a private place, such as an encrypted backup, after each deployment, and always deploy from the same computer.
+Some files aren't on GitHub. The most important one is `terraform/terraform.tfstate`, where Terraform records what it created. Without it, Terraform can't update or remove the app, so always deploy from the same computer.
+
+In the `LanguageLearning` folder:
+
+```sh
+script/00_backupGitHub.sh
+script/01_backupAws.sh
+```
+
+| Script | What it saves | When to run it |
+|---|---|---|
+| [`00_backupGitHub.sh`](../../script/00_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `LanguageLearningGit_<time>.zip` | After each `terraform apply` or change of settings |
+| [`01_backupAws.sh`](../../script/01_backupAws.sh) | The players, points and lists of the hosted app, in `LanguageLearningAws_<time>.zip`. It signs you in with `aws login` first. | Regularly, once people use the app |
+
+The zips go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/00_backupGitHub.sh ~/Backups`.
+
+**Keep the zips private.** They aren't encrypted, and they can contain your Google client secret and players' email addresses.
+
+To restore the files of the first zip, unzip it in the `LanguageLearning` folder. AWS also keeps replaced versions of the hosted data for 30 days.
 
 ## 7. Deploy an update
 
