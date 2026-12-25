@@ -18,11 +18,23 @@ resource "aws_sns_topic_policy" "alerts" {
   })
 }
 
-# AWS sends a message to this address first, with a link to confirm it.
+# AWS sends a message to each address first, with a link to confirm it. The first address has its
+# own resource, so that one confirmed before there could be several stays confirmed.
 resource "aws_sns_topic_subscription" "alerts" {
   topic_arn = aws_sns_topic.alerts.arn
   protocol  = "email"
-  endpoint  = local.alert_email
+  endpoint  = local.alert_emails[0]
+}
+
+resource "aws_sns_topic_subscription" "more_alerts" {
+  for_each  = toset(slice(local.alert_emails, 1, length(local.alert_emails)))
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = each.value
+
+  # When the order changes, an address moves between the two resources. AWS keeps only one
+  # subscription per address, so the old one must be gone before the new one is made.
+  depends_on = [aws_sns_topic_subscription.alerts]
 }
 
 # The function writes a line for each refused request, see aws/app.js.

@@ -31,8 +31,19 @@ variable "time_zone" {
   default     = "Europe/Budapest"
 }
 
+variable "budget_emails" {
+  description = "Get the cost warnings and alarms. By default the first administrator."
+  type        = list(string)
+  default     = []
+  nullable    = false
+  validation {
+    condition     = length(var.budget_emails) <= 10 && alltrue([for e in var.budget_emails : can(regex("^[^@\\s,]+@[^@\\s,]+$", e))])
+    error_message = "Give at most 10 email addresses, each in its own quotes. AWS allows no more."
+  }
+}
+
 variable "budget_email" {
-  description = "Gets the cost warnings and alarms. By default the first administrator."
+  description = "The older setting for a single address. It still works and is added to budget_emails."
   type        = string
   default     = ""
 }
