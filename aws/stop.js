@@ -1,6 +1,7 @@
-// Switches the app off when it gets too expensive. AWS starts this through a message from the
-// budget or from an alarm about unusual traffic, see terraform/stop.tf. "terraform apply"
-// switches the app on again.
+// Switches the app off when it gets too expensive or has a critical security problem. AWS starts
+// this through a message from the budget or from an alarm about unusual traffic, see
+// terraform/stop.tf. For security problems, .github/workflows/stop.yml starts it with a reason.
+// "terraform apply" switches the app on again.
 import * as gateway from '@aws-sdk/client-apigatewayv2';
 import * as cloudfront from '@aws-sdk/client-cloudfront';
 import * as lambda from '@aws-sdk/client-lambda';

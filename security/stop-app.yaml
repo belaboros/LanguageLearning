@@ -1,0 +1,41 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Lets the GitHub workflow "Stop Wordmates" switch the app off, and nothing else.
+  Delete this stack to take that permission away.
+  See docs/security/emergency-stop.md in the repository.
+
+# Not named "wordmates-...", so that wordmates-deployer can't change it.
+
+Parameters:
+  GitHubSubject:
+    Type: String
+    Default: repo:belaboros@12049437/LanguageLearning@1510186694:ref:refs/heads/main
+    Description: Only this repository and branch may stop the app. The numbers are GitHub's fixed ids.
+
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: stop-wordmates
+      Description: Can only start the emergency stop of Wordmates, from GitHub
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            # The stack scan-wordmates created this sign-in for GitHub.
+            Principal: { Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com" }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+                token.actions.githubusercontent.com:workflow: Stop Wordmates
+      Policies:
+        - PolicyName: stop
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub "arn:${AWS::Partition}:lambda:eu-central-1:${AWS::AccountId}:function:wordmates-stop"

@@ -1,0 +1,39 @@
+# Switches the app off at once. docs/security/emergency-stop.md explains it.
+#
+# This repository is public, and so are the logs here. Don't print AWS answers or the reason for a
+# stop in this workflow or in security/stop-app.sh.
+name: Stop Wordmates # security/stop-app.yaml allows only this name
+
+on:
+  schedule:
+    - cron: "13 6 * * 1" # Mondays, only as a test. GitHub sends an email if it fails.
+  workflow_dispatch: # the "Run workflow" button
+    inputs:
+      action:
+        description: '"stop" really switches the app off. "test" only checks that it would work.'
+        type: choice
+        options: [test, stop]
+        default: test
+
+permissions: {}
+
+concurrency: stop-wordmates
+
+jobs:
+  stop:
+    name: ${{ inputs.action == 'stop' && 'Switch the app off' || 'Test the emergency stop' }}
+    # AWS accepts this only from main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # proves to AWS that this is this repository, so no AWS key is stored here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: security/stop-app.sh
+        env:
+          ACTION: ${{ inputs.action || 'test' }}
+          SCAN_ROLE_ARN: ${{ secrets.AWS_SCAN_ROLE_ARN }}
