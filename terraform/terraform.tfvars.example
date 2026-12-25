@@ -1,0 +1,12 @@
+# Copy this file to terraform.tfvars and fill it in. Never commit terraform.tfvars.
+
+admin_emails = ["you@example.com"]
+
+# From https://console.cloud.google.com/auth/clients
+google_client_id     = ""
+google_client_secret = ""
+
+# Optional
+# region       = "eu-central-1"
+# time_zone    = "Europe/Budapest"
+# budget_email = "you@example.com" # gets the cost warnings, otherwise the first administrator

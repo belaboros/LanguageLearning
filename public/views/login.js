@@ -1,4 +1,5 @@
-import { field, h } from '../ui.js';
+import { downloadPractice } from '../download.js';
+import { attempt, button, field, h } from '../ui.js';
 
 const PROBLEMS = {
   'not-invited': 'This account has no invitation yet. Ask your group’s administrator for an invitation link.',
@@ -55,6 +56,13 @@ export function loginView(root, { login, invitation }, name, [param]) {
       invite ? h('p', {}, h('strong', {}, `Welcome, ${invitation.note}!`), ` ${invitation.invitedBy ?? 'Your group'} invited you. Sign in to join.`) : '',
       login === 'google' ? google() : test(),
       invite ? '' : h('p', { class: 'note' }, 'New here? You need an invitation link to join.'),
+    ),
+    h(
+      'section',
+      { class: 'card stack' },
+      h('h2', {}, 'Practise without signing in'),
+      h('p', {}, 'Download the practice games with the starter word lists as one file, and open it in the browser on your computer. You can paste your own words into it.'),
+      button('Download for local practice', () => attempt(downloadPractice)),
     ),
   );
 }

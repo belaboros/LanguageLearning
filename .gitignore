@@ -1,3 +1,14 @@
 node_modules/
 data/
 .env
+
+# Terraform. The state and variables hold the Google client secret.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+
+# Backups made by the scripts in script/
+backup-*.zip

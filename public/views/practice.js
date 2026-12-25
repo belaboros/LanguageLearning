@@ -1,4 +1,5 @@
-import { api, courseDecks, currentCourse } from '../api.js';
+import { api, courseDecks, currentCourse, state } from '../api.js';
+import { downloadPractice } from '../download.js';
 import { buildQuestion, pickDistinct, shuffle } from '../shared/quiz.js';
 import { checkTyped } from '../shared/text.js';
 import { canSpeak, speak } from '../speech.js';
@@ -37,7 +38,18 @@ export function practiceView(root, [listId]) {
           );
         }),
       ),
-      h('p', { class: 'note' }, 'Every right answer is one point, up to 50 a day.'),
+      ...(state.offline
+        ? [h('p', { class: 'note' }, 'Practice in this local copy gives no points. Add your own words under Words.')]
+        : [
+            h('p', { class: 'note' }, 'Every right answer is one point, up to 50 a day.'),
+            h(
+              'section',
+              { class: 'card stack' },
+              h('h2', {}, 'Practise without internet'),
+              h('p', {}, 'Download these games with the starter lists as one file, and open it in the browser on your computer. You can paste your own words into it. It gives no points.'),
+              button('Download for local practice', () => attempt(downloadPractice)),
+            ),
+          ]),
     );
   }
 
@@ -151,8 +163,9 @@ export function practiceView(root, [listId]) {
   }
 
   async function finish(game, correct, total, missed) {
-    const saved = await attempt(() => api('POST', '/practice', { correct }));
-    const points = !saved ? 'Your points could not be saved.'
+    const saved = !state.offline && (await attempt(() => api('POST', '/practice', { correct })));
+    const points = state.offline ? null
+      : !saved ? 'Your points could not be saved.'
       : saved.earned < correct ? `+${saved.earned} points. You reached today's limit of ${saved.cap} practice points.`
       : `+${saved.earned} points`;
     root.replaceChildren(
@@ -162,7 +175,7 @@ export function practiceView(root, [listId]) {
         h('p', { class: 'big' }, correct === total ? '🌟' : '👏'),
         h('p', { class: 'score' }, `${correct} of ${total}`),
         h('p', {}, 'right on the first try'),
-        h('p', {}, points),
+        points && h('p', {}, points),
         button('Play again', () => play(game), 'primary next'),
         button('Other games', menu),
       ),

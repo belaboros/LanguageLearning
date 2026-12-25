@@ -3,8 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isPlayable } from '../public/shared/quiz.js';
-import { LIMITS } from '../public/shared/text.js';
+import { cleanText as text, deckFields, InputError } from '../public/shared/deck.js';
 import { Auth, cleanEmail, LoginError } from './auth.js';
 import { answerDaily, dailyView, startDaily } from './daily.js';
 import { attachLobby } from './lobby.js';
@@ -21,7 +20,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
-class HttpError extends Error {
+class HttpError extends InputError {
   constructor(status, message) {
     super(message);
     this.status = status;
@@ -50,36 +49,13 @@ async function readBody(req) {
   throw new HttpError(400, 'The request could not be read.');
 }
 
-function text(value, max, label) {
-  const clean = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
-  if (!clean) throw new HttpError(400, `${label} is missing.`);
-  if (clean.length > max) throw new HttpError(400, `${label} can have at most ${max} characters.`);
-  return clean;
-}
-
-function language(value) {
-  if (typeof value !== 'string' || !/^[a-z]{2,3}$/.test(value)) throw new HttpError(400, 'Choose both languages.');
-  return value;
-}
-
-function deckFields(body) {
-  const foreignLang = language(body.foreignLang);
-  const nativeLang = language(body.nativeLang);
-  if (foreignLang === nativeLang) throw new HttpError(400, 'Choose two different languages.');
-  if (!Array.isArray(body.words)) throw new HttpError(400, 'The word list is missing.');
-  if (body.words.length > LIMITS.words) throw new HttpError(400, `A list can have at most ${LIMITS.words} words.`);
-  const words = body.words.map((w) => ({
-    foreign: text(w?.foreign, LIMITS.text, 'A word'),
-    native: text(w?.native, LIMITS.text, 'A meaning'),
-  }));
-  if (!isPlayable(words)) throw new HttpError(400, 'A list needs at least 4 different words with different meanings.');
-  return { title: text(body.title, LIMITS.title, 'The list name'), foreignLang, nativeLang, words };
-}
-
 const profile = (body) => ({ name: text(body.name, 20, 'Your name'), avatar: text(body.avatar, 8, 'Your picture') });
 
-export function createApp(store, { auth: authConfig, roomOptions }) {
-  const auth = new Auth(store, authConfig);
+/**
+ * Answers one HTTP request.
+ * @param disconnect (playerId) => void, ends a player's live connection
+ */
+export function createHandler(store, { auth, disconnect }) {
   const meView = (player) => {
     const { id, name, avatar, email, suggestedName, course, stats } = player;
     return {
@@ -142,7 +118,7 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
       store.updatePlayer(member, { blocked: Boolean(body.blocked) });
       if (member.blocked) {
         store.deleteSessionsOf(member.id);
-        lobby.disconnect(member.id);
+        disconnect(member.id);
       }
       return {};
     },
@@ -207,6 +183,9 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
       };
     }
 
+    // For the download on the login screen. Lists that people added are only for members.
+    if (key === 'GET /api/starter') return { decks: store.decks.filter((d) => !d.ownerId) };
+
     need(player, 401, 'Please sign in.');
     const isAdminRoute = Object.hasOwn(adminRoutes, key);
     const route = need(isAdminRoute ? adminRoutes[key] : Object.hasOwn(routes, key) && routes[key], 404, 'Not found.');
@@ -240,7 +219,7 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
       if (key === 'POST /auth/logout') {
         const player = auth.playerFrom(req);
         const cookie = auth.endSession(req);
-        if (player) lobby.disconnect(player.id);
+        if (player) disconnect(player.id);
         return redirect('/', cookie);
       }
     } catch (error) {
@@ -273,7 +252,7 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
     res.end(content);
   }
 
-  const server = createServer(async (req, res) => {
+  return async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
       if (req.method !== 'GET' && !sameOrigin(req, auth.publicUrl)) throw new HttpError(403, 'Wrong origin.');
@@ -283,13 +262,17 @@ export function createApp(store, { auth: authConfig, roomOptions }) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(result));
     } catch (error) {
-      if (!(error instanceof HttpError)) console.error(error);
-      const known = error instanceof HttpError;
+      const known = error instanceof InputError;
+      if (!known) console.error(error);
       res.writeHead(known ? error.status : 500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: known ? error.message : 'Something went wrong on the server.' }));
     }
-  });
+  };
+}
 
+export function createApp(store, { auth: authConfig, roomOptions }) {
+  const auth = new Auth(store, authConfig);
+  const server = createServer(createHandler(store, { auth, disconnect: (id) => lobby.disconnect(id) }));
   const lobby = attachLobby(server, store, auth, roomOptions);
   return { server, close: () => (lobby.close(), server.close()) };
 }

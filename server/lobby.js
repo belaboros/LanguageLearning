@@ -10,6 +10,9 @@ const PING_MS = 30000;
 const EMPTY_ROOM_MS = 60000;
 const OPEN = 1;
 
+export const randomCode = () =>
+  Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
+
 export function attachLobby(httpServer, store, auth, roomOptions) {
   const wss = new WebSocketServer({ server: httpServer, path: '/live', maxPayload: 4096 });
   const rooms = new Map();
@@ -21,7 +24,7 @@ export function attachLobby(httpServer, store, auth, roomOptions) {
 
   const newCode = () => {
     let code;
-    do code = Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
+    do code = randomCode();
     while (rooms.has(code));
     return code;
   };

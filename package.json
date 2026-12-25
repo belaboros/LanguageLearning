@@ -11,7 +11,8 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js --test-login",
-    "test": "node --test"
+    "test": "node --test",
+    "aws:try": "node aws/emulator.js"
   },
   "dependencies": {
     "ws": "^8.23.4"
