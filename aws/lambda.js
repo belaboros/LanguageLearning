@@ -42,6 +42,7 @@ const app = createAwsApp({
     lambdaClient.send(
       new lambda.InvokeCommand({ FunctionName: env.AWS_LAMBDA_FUNCTION_NAME, InvocationType: 'Event', Payload: JSON.stringify({ timer }) }),
     ),
+  requestsPerMinute: Number(env.MAX_REQUESTS_PER_MINUTE),
   auth: {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: clientSecret.Value,

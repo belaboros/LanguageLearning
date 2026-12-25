@@ -4,6 +4,7 @@ import { createHandler } from '../server/app.js';
 import { Auth } from '../server/auth.js';
 import { Store } from '../server/store.js';
 import { update } from './blobs.js';
+import { secondsToWait } from './limit.js';
 import { Live } from './live.js';
 
 const DB = 'db.json';
@@ -55,13 +56,27 @@ function fetchOnce(fetch = globalThis.fetch) {
 /**
  * @param dataBlobs players, word lists and points
  * @param liveBlobs open rooms and connections
+ * @param requestsPerMinute for everyone together, without live games. No limit if left out
  */
-export function createAwsApp({ dataBlobs, liveBlobs, sockets, startTimer, auth, today, roomOptions, log = writeLog }) {
+export function createAwsApp({ dataBlobs, liveBlobs, sockets, startTimer, auth, today, roomOptions, requestsPerMinute, log = writeLog }) {
   const db = new Database(dataBlobs, { auth, today });
   const live = new Live({ blobs: liveBlobs, db, sockets, startTimer, roomOptions });
 
+  /** The answer when the last minute was full. */
+  function busy(event, seconds) {
+    // Not "refused", which counts towards the alarm for break-in attempts.
+    log('limited', { path: event.rawPath.slice(0, 100), from: senderOf(lowerCaseKeys(event.headers)) });
+    const headers = { 'Cache-Control': 'no-store', 'Retry-After': String(seconds) };
+    // Signing in and out are page visits. The start page then shows the message below.
+    if (event.rawPath.startsWith('/auth/')) return { statusCode: 303, headers: { ...headers, Location: '/' }, cookies: [], body: '' };
+    const error = `Too many people are using the app right now. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+    return { statusCode: 429, headers: { ...headers, 'Content-Type': 'application/json' }, cookies: [], body: JSON.stringify({ error }) };
+  }
+
   /** An HTTP request, in API Gateway's payload format 2.0. */
   async function http(event) {
+    const seconds = requestsPerMinute ? await secondsToWait(liveBlobs, requestsPerMinute) : 0;
+    if (seconds) return busy(event, seconds);
     const body = Buffer.from(event.body ?? '', event.isBase64Encoded ? 'base64' : 'utf8');
     const request = {
       method: event.requestContext.http.method,

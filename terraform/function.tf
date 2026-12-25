@@ -57,6 +57,8 @@ resource "aws_lambda_function" "app" {
       GOOGLE_CLIENT_SECRET_PARAMETER = aws_ssm_parameter.google_client_secret.name
       GOOGLE_CLIENT_SECRET_VERSION   = aws_ssm_parameter.google_client_secret.version
 
+      MAX_REQUESTS_PER_MINUTE = var.max_requests_per_minute
+
       TIME_ZONE       = var.time_zone
       DATA_BUCKET     = aws_s3_bucket.data.id
       LIVE_BUCKET     = aws_s3_bucket.live.id
@@ -164,8 +166,10 @@ resource "aws_apigatewayv2_stage" "http" {
   name        = "$default"
   auto_deploy = true
   default_route_settings {
-    throttling_rate_limit  = 10
-    throttling_burst_limit = 50
+    # The app itself counts the requests per minute, see aws/limit.js. This only turns a flood away
+    # before it reaches the app and costs more. It lets through all that the app would answer.
+    throttling_rate_limit  = ceil(var.max_requests_per_minute / 60)
+    throttling_burst_limit = var.max_requests_per_minute
   }
 }
 

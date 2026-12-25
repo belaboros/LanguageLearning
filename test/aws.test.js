@@ -248,3 +248,33 @@ test('the pages on AWS and on a computer have the same content policy', () => {
   const onAws = readFileSync(new URL('../terraform/address.tf', import.meta.url), 'utf8').match(/content_security_policy = "(.+)"/)[1];
   assert.equal(onAws.replace('wss://*.cloudfront.net', 'ws: wss:'), CONTENT_POLICY);
 });
+
+test('the whole app answers only so many requests a minute', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const events = [];
+  const app = createAwsApp({
+    dataBlobs: new MemoryBlobs(),
+    liveBlobs: new MemoryBlobs(),
+    auth: { testLogin: true, publicUrl: 'http://localhost', adminEmails: [ADMIN] },
+    requestsPerMinute: 20,
+    log: (event) => events.push(event),
+  });
+  const visit = (rawPath = '/api/session') => app.http({ rawPath, headers: {}, requestContext: { http: { method: 'GET' } } });
+  const statuses = async (n) => (await Promise.all(Array.from({ length: n }, () => visit()))).map((r) => r.statusCode);
+
+  assert.deepEqual(await statuses(5), Array(5).fill(200));
+  t.mock.timers.tick(30000);
+  assert.equal((await statuses(18)).filter((s) => s === 200).length, 15);
+  const refused = await visit();
+  assert.equal(refused.statusCode, 429);
+  assert.equal(refused.headers['Retry-After'], '30');
+  assert.match(JSON.parse(refused.body).error, /Try again in 30 seconds/);
+  // A page visit goes to the start page instead of showing raw data.
+  const login = await visit('/auth/google');
+  assert.deepEqual([login.statusCode, login.headers.Location], [303, '/']);
+  assert.deepEqual(new Set(events), new Set(['limited']));
+
+  // The first 5 are a minute old now, the other 15 are not.
+  t.mock.timers.tick(30000);
+  assert.equal((await statuses(8)).filter((s) => s === 200).length, 5);
+});
