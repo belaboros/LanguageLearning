@@ -82,8 +82,11 @@ export function createAwsApp({ dataBlobs, liveBlobs, sockets, startTimer, auth, 
   /** A live connection opening, sending or closing, in API Gateway's WebSocket format. */
   async function socket(event) {
     const { routeKey, connectionId } = event.requestContext;
-    if (routeKey === '$connect') await live.connect(connectionId, { headers: lowerCaseKeys(event.headers) });
-    else if (routeKey === '$disconnect') await live.disconnected(connectionId);
+    if (routeKey === '$connect') {
+      const welcome = await live.connect(connectionId, { headers: lowerCaseKeys(event.headers) });
+      return { statusCode: welcome ? 200 : 401 }; // API Gateway opens no connection after 401
+    }
+    if (routeKey === '$disconnect') await live.disconnected(connectionId);
     else await live.message(connectionId, event.body);
     return { statusCode: 200 };
   }

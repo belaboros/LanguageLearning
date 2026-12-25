@@ -1,5 +1,5 @@
 // Live games. The server sends the whole room after every change, and this screen draws it.
-import { courseDecks, state } from '../api.js';
+import { api, courseDecks, state } from '../api.js';
 import { speak } from '../speech.js';
 import { attempt, button, field, h, langName, optionButtons, select, TASKS, timerBar, toast } from '../ui.js';
 
@@ -27,14 +27,21 @@ export function liveView(root, [code]) {
   };
 
   function connect() {
+    let opened = false;
     socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`);
-    socket.onopen = () => send({ t: 'hello' });
+    socket.onopen = () => {
+      opened = true;
+      send({ t: 'hello' });
+    };
     socket.onmessage = ({ data }) => receive(JSON.parse(data));
-    socket.onclose = ({ code }) => {
+    socket.onclose = async ({ code }) => {
       const reason = ended ?? code;
       ended = null;
       if (left) return;
-      if (reason === 4001) return message('You are signed out.', 'Sign in again', () => location.reload());
+      // Some servers refuse a visitor without giving the browser a reason.
+      const signedOut = reason === 4001 || (!opened && (await api('GET', '/session').then((s) => !s.me, () => false)));
+      if (left) return;
+      if (signedOut) return message('You are signed out.', 'Sign in again', () => location.reload());
       if (reason === 4002) return message('You opened live play in another tab or window.', 'Play here instead');
       if (room) toast('Connection lost. Reconnecting…');
       retry = setTimeout(connect, RECONNECT_MS);

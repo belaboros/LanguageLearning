@@ -28,15 +28,17 @@ export class Live {
 
   // Connections
 
+  /** @returns false to refuse a visitor who isn't signed in */
   async connect(connection, req) {
     const { store, auth } = await this.db.read();
     const player = sameOrigin(req, auth.publicUrl) ? auth.playerFrom(req) : null;
-    if (!player?.name) return; // said when the browser says hello, because nothing can be sent yet
+    if (!player?.name) return false;
     const { id, name, avatar } = player;
-    await this.blobs.put(connectionKey(connection), { player: { id, name, avatar }, room: null });
-    const previous = await this.blobs.get(playerKey(id));
-    await this.blobs.put(playerKey(id), { connection });
-    if (previous) await this.end(previous.value.connection, OPENED_ELSEWHERE);
+    await this.blobs.put(connectionKey(connection), { player: { id, name, avatar }, login: auth.sessionKey(req), room: null });
+    // Two connections can open at the same moment. Each must end the one it replaces.
+    const previous = await update(this.blobs, playerKey(id), (saved) => ({ save: { connection }, result: saved?.connection }));
+    if (previous) await this.end(previous, OPENED_ELSEWHERE);
+    return true;
   }
 
   /** The connection is gone. */
@@ -66,13 +68,15 @@ export class Live {
       return;
     }
     if (!message || typeof message !== 'object' || message.t === 'ping') return;
-    const session = (await this.blobs.get(connectionKey(connection)))?.value;
-    if (!session) return this.end(connection, SIGNED_OUT);
+    const [saved, { store, auth }] = await Promise.all([this.blobs.get(connectionKey(connection)), this.db.read()]);
+    const session = saved?.value;
+    // Checked every time, because they may have signed out or lost access since they connected.
+    if (!session || auth.playerOf(session.login)?.id !== session.player.id) return this.end(connection, SIGNED_OUT);
     const { id } = session.player;
 
     if (message.t === 'hello') return this.sockets.send(connection, { t: 'ready' });
-    if (message.t === 'create') return this.createRoom(connection, session, message.deckId);
-    if (message.t === 'join') return this.joinRoom(connection, session, String(message.code).toUpperCase());
+    if (message.t === 'create') return this.createRoom(connection, session, message.deckId, store);
+    if (message.t === 'join') return this.joinRoom(connection, session, String(message.code).toUpperCase(), store);
     if (message.t === 'leave') {
       await this.blobs.put(connectionKey(connection), { ...session, room: null });
       return this.leaveRoom(connection, session);
@@ -85,13 +89,12 @@ export class Live {
       word: (room) => room.pickWord(id, message.index),
       meaning: (room) => room.pickMeaning(id, message.index),
     };
-    if (session.room && Object.hasOwn(actions, message.t)) await this.inRoom(session.room, actions[message.t]);
+    if (session.room && Object.hasOwn(actions, message.t)) await this.inRoom(session.room, actions[message.t], { store });
   }
 
   // Rooms
 
-  async createRoom(connection, session, deckId) {
-    const { store } = await this.db.read();
+  async createRoom(connection, session, deckId, store) {
     for (;;) {
       const room = new Room(randomCode(), { store, send() {}, ownTimer: false });
       if (store.deck(deckId)) room.deckId = deckId;
@@ -101,11 +104,11 @@ export class Live {
         if (error instanceof Conflict) continue; // that code is taken
         throw error;
       }
-      return this.joinRoom(connection, session, room.code);
+      return this.joinRoom(connection, session, room.code, store);
     }
   }
 
-  async joinRoom(connection, session, code) {
+  async joinRoom(connection, session, code, store) {
     if (!/^[A-Z0-9]{4}$/.test(code)) code = '-';
     if (session.room !== code) await this.leaveRoom(connection, session);
     const enter = (room, connections) => {
@@ -114,7 +117,7 @@ export class Live {
       return true;
     };
     const remember = (joined) => this.blobs.put(connectionKey(connection), { ...session, room: joined ? code : null });
-    const joined = await this.inRoom(code, enter, { beforeSending: remember });
+    const joined = await this.inRoom(code, enter, { beforeSending: remember, store });
     if (joined) return;
     const message = joined === false ? 'That room is full.' : 'There is no open room with that code.';
     await this.sockets.send(connection, { t: 'no-room', message });
@@ -135,8 +138,8 @@ export class Live {
    * `act` runs again if someone else changed the room meanwhile.
    * @returns what `act` returned, or undefined if there is no such room
    */
-  async inRoom(code, act, { beforeSending, keepTime = true } = {}) {
-    const { store } = await this.db.read();
+  async inRoom(code, act, { beforeSending, keepTime = true, store } = {}) {
+    store ??= (await this.db.read()).store;
     const done = await update(this.blobs, roomKey(code), (saved) => {
       if (!saved) return {};
       const outbox = new Map(); // playerId -> messages, with only the latest state of the room

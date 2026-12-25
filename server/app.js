@@ -13,12 +13,19 @@ import { PRACTICE_CAP, weekStart } from './store.js';
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
 const MAX_BODY = 256 * 1024;
 const MAX_PRACTICE_ROUND = 20;
+// Everyone gets all lists in one answer, and AWS Lambda can't send more than 6 MB.
+const MAX_LISTS = 50;
+const MAX_MEMBER_BYTES = 300 * 1024;
+const MAX_TOTAL_BYTES = 4 * 1024 * 1024;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
 };
+
+/** Lambda packs the JSON answer into JSON again, which makes quotes longer, so measure it that way. */
+const sentBytes = (decks) => Buffer.byteLength(JSON.stringify(JSON.stringify(decks)));
 
 class HttpError extends InputError {
   constructor(status, message) {
@@ -82,6 +89,18 @@ export function createHandler(store, { auth, disconnect }) {
     return deck;
   };
 
+  /** Refuse a new or longer list if it would take too much room. Making a list shorter always works. */
+  const checkSpace = (player, fields, old) => {
+    const deck = { ...old, ...fields };
+    if (old && sentBytes([deck]) <= sentBytes([old])) return fields;
+    const others = store.decks.filter((d) => d.ownerId && d !== old);
+    const own = others.filter((d) => d.ownerId === player.id);
+    if (!old && own.length >= MAX_LISTS) throw new HttpError(409, `You can have at most ${MAX_LISTS} lists. Delete one first.`);
+    if (sentBytes([...own, deck]) > MAX_MEMBER_BYTES) throw new HttpError(409, 'Your lists have too many words together. Delete or shorten one first.');
+    if (sentBytes([...others, deck]) > MAX_TOTAL_BYTES) throw new HttpError(409, 'There is no room for more words. Someone has to delete a list first.');
+    return fields;
+  };
+
   const NOT_ENOUGH = 'There are not enough words for a daily challenge yet.';
 
   const nameOf = (id) => store.data.players[id]?.name ?? null;
@@ -138,8 +157,11 @@ export function createHandler(store, { auth, disconnect }) {
       return meView(player);
     },
     'POST /api/claim': ({ player, body }) => ({ claimed: Boolean(store.claimOldPlayer(player, body.token)) }),
-    'POST /api/decks': ({ player, body }) => store.saveDeck(null, { ...deckFields(body), ownerId: player.id }),
-    'PUT /api/decks': ({ player, body, query }) => store.saveDeck(ownDeck(query.get('id'), player), deckFields(body)),
+    'POST /api/decks': ({ player, body }) => store.saveDeck(null, { ...checkSpace(player, deckFields(body)), ownerId: player.id }),
+    'PUT /api/decks': ({ player, body, query }) => {
+      const deck = ownDeck(query.get('id'), player);
+      return store.saveDeck(deck, checkSpace(player, deckFields(body), deck));
+    },
     'DELETE /api/decks': ({ player, query }) => {
       const deck = ownDeck(query.get('id'), player);
       store.deleteDeck(deck.id);

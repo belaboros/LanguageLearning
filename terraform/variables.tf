@@ -42,3 +42,17 @@ variable "budget_warnings" {
   type        = list(number)
   default     = [1, 5, 10]
 }
+
+variable "max_parallel_runs" {
+  description = <<-EOT
+    The most copies of the app that may run at once, which limits what misuse can cost. -1 means
+    only the limit of the AWS account counts. New accounts often allow 10 in total, and AWS then
+    refuses any number here. Each running live game uses one copy.
+  EOT
+  type        = number
+  default     = -1
+  validation {
+    condition     = var.max_parallel_runs == -1 || var.max_parallel_runs >= 5
+    error_message = "Use -1 for no limit of its own, or at least 5. With fewer, a few live games would block the app."
+  }
+}

@@ -123,6 +123,8 @@ export class Store {
   }
 
   deleteSession(key) {
+    // Anyone can send a made-up session. That must not cause a save.
+    if (!this.session(key)) return;
     delete this.data.sessions[key];
     this.changed();
   }
