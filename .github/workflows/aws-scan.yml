@@ -1,0 +1,33 @@
+# Weekly check of the AWS account. docs/security/automatic-scans.md explains it.
+#
+# This repository is public, and so are the logs here. The results go only to a private bucket
+# and an email. Don't print AWS answers in this workflow or in security/aws-scan.sh, and don't
+# add artifacts.
+name: AWS scan
+
+on:
+  schedule:
+    - cron: "43 5 * * 1" # Mondays
+  workflow_dispatch: # the "Run workflow" button
+
+permissions: {}
+
+concurrency: aws-scan
+
+jobs:
+  scan:
+    name: Scan the AWS account
+    # AWS accepts this only from main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # proves to AWS that this is this repository, so no AWS key is stored here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: security/aws-scan.sh
+        env:
+          ROLE_ARN: ${{ secrets.AWS_SCAN_ROLE_ARN }}

@@ -73,6 +73,10 @@ Typed answers allow for the way teachers write lists:
 
 `npm run aws:try` runs the AWS version on your computer, without an AWS account and with the test login. It forgets everything when stopped.
 
+## Security scans
+
+GitHub checks the code on every change, and the AWS account every week. **[How to set them up and read the results](docs/security/automatic-scans.md)**
+
 ## Settings
 
 For the app on your computer, set these in `.env`, which is never committed, or as environment variables. The settings of the hosted app are in `terraform/terraform.tfvars`.
@@ -93,6 +97,7 @@ To start from scratch, stop the server and delete `data/db.json`.
 - `server/auth.js`: Google login, sessions and invitations
 - `aws/`: the same routes and games run by Lambda
 - `terraform/`: the AWS setup, explained in `docs/install/`
+- `security/`: the weekly scan of the AWS account
 - `public/`: the browser app, plain JavaScript with no build step
 - `public/shared/`: question building and answer checking, used by both sides
 - `npm test` runs the tests
