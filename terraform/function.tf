@@ -36,6 +36,9 @@ resource "aws_lambda_function" "app" {
   role             = aws_iam_role.app.arn
   depends_on       = [aws_iam_role_policy.app, aws_cloudwatch_log_group.app]
 
+  # How many copies may run at once. See the variable.
+  reserved_concurrent_executions = var.max_parallel_runs
+
   environment {
     variables = {
       PUBLIC_URL           = "https://${aws_cloudfront_distribution.app.domain_name}"
@@ -57,6 +60,8 @@ resource "aws_cloudwatch_log_group" "app" {
 
 resource "aws_iam_role" "app" {
   name = local.name
+  # The most this role can ever do. The deploy user may only create roles with this limit.
+  permissions_boundary = "arn:aws:iam::${local.account}:policy/wordmates-boundary"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -134,7 +139,7 @@ resource "aws_apigatewayv2_stage" "http" {
   name        = "$default"
   auto_deploy = true
   default_route_settings {
-    throttling_rate_limit  = 20
+    throttling_rate_limit  = 10
     throttling_burst_limit = 50
   }
 }
@@ -177,7 +182,7 @@ resource "aws_apigatewayv2_stage" "live" {
   name          = "live"
   deployment_id = aws_apigatewayv2_deployment.live.id
   default_route_settings {
-    throttling_rate_limit  = 50
+    throttling_rate_limit  = 20
     throttling_burst_limit = 100
   }
 }

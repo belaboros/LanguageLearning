@@ -256,3 +256,26 @@ test('team: nobody can finish their own word, mistakes cost hearts, all earn the
   host.socket.close();
   guest.socket.close();
 });
+
+test('word lists are limited, so nobody can fill the storage', async () => {
+  const p = await signUp('Hoarder');
+  const words = (count, length) => Array.from({ length: count }, (_, i) => ({ foreign: `a${i}`.padEnd(length, 'x'), native: `b${i}`.padEnd(length, 'y') }));
+  const deck = (count, length) => ({ title: 'Many', foreignLang: 'fr', nativeLang: 'en', words: words(count, length) });
+  const add = (body) => call(p.token, 'POST', '/api/decks', body);
+
+  const { body: long } = await add(deck(500, 120));
+  assert.equal((await add(deck(500, 120))).status, 200);
+  assert.equal((await add(deck(500, 120))).status, 409);
+  const { body: short } = await add(deck(4, 5));
+  assert.equal((await call(p.token, 'PUT', `/api/decks?id=${short.id}`, deck(500, 120))).status, 409);
+  assert.equal((await call(p.token, 'PUT', `/api/decks?id=${long.id}`, deck(4, 5))).status, 200);
+  let made = 3;
+  while ((await add(deck(4, 5))).status === 200) made++;
+  assert.equal(made, 50);
+  store.data.decks = store.decks.filter((d) => d.ownerId !== p.id);
+
+  // Many members together
+  store.data.decks.push(...Array.from({ length: 32 }, (_, i) => ({ id: `big${i}`, ownerId: `other${i}`, ...deck(500, 120) })));
+  assert.equal((await add(deck(4, 5))).status, 409);
+  store.data.decks = store.decks.filter((d) => !d.id.startsWith('big'));
+});

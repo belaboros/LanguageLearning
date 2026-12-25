@@ -153,15 +153,53 @@ test('team: words are matched together, and everyone earns the same', async () =
 });
 
 test('visitors and removed members are turned away from live games', async () => {
-  const visitor = await connect({ cookie: '' });
-  await visitor.got('closed');
-  assert.equal(visitor.messages.at(-1).reason, 4001);
+  await assert.rejects(connect({ cookie: '' }), /401/);
   const gil = await signUp('Gil');
   const live = await connect(gil);
   await live.got('ready');
   await call(admin, 'POST', '/api/admin/access', { id: gil.id, blocked: true });
   await live.got('closed');
   assert.equal((await call(gil.cookie, 'GET', '/api/state')).status, 401);
+});
+
+test('connections that open at the same moment leave only one, and none after signing out', async () => {
+  const kim = await signUp('Kim');
+  const { liveBlobs } = aws;
+  const { get } = liveBlobs;
+  // Answer slowly, so that both look for an earlier connection before either is saved.
+  liveBlobs.get = async (key) => {
+    const found = await get.call(liveBlobs, key);
+    if (key.startsWith('players/')) await new Promise((resolve) => setTimeout(resolve, 30));
+    return found;
+  };
+  const clients = await Promise.all([connect(kim), connect(kim)]).finally(() => delete liveBlobs.get);
+  await fetch(`${base}/auth/logout`, { method: 'POST', redirect: 'manual', headers: { Cookie: kim.cookie } });
+  for (const client of clients) {
+    client.send({ t: 'create' });
+    await client.got('closed');
+    assert.equal(client.room, null);
+  }
+});
+
+test('a session that ended is noticed at the next message', async () => {
+  const lou = await signUp('Lou');
+  const live = await connect(lou);
+  await live.got('ready');
+  await update(aws.dataBlobs, 'db.json', (data) => {
+    data.players[lou.id].blocked = true;
+    return { save: data };
+  });
+  live.send({ t: 'create' });
+  await live.got('closed');
+  assert.equal(live.room, null);
+});
+
+test('visitors cannot cause a save', async () => {
+  const { tag } = await aws.dataBlobs.get('db.json');
+  await fetch(`${base}/auth/logout`, { method: 'POST', redirect: 'manual', headers: { Cookie: 'wordmates_session=made-up' } });
+  await call('', 'GET', '/api/session');
+  await call('', 'POST', '/api/decks', {});
+  assert.equal((await aws.dataBlobs.get('db.json')).tag, tag);
 });
 
 test('a login that collides with another change does not use its Google code twice', async () => {

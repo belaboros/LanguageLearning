@@ -29,10 +29,24 @@
       "Resource": "*"
     },
     {
-      "Sid": "FunctionRole",
+      "Sid": "FunctionRoleOnlyWithinTheBoundary",
       "Effect": "Allow",
       "Action": [
         "iam:CreateRole",
+        "iam:PutRolePermissionsBoundary",
+        "iam:PutRolePolicy"
+      ],
+      "Resource": "arn:aws:iam::*:role/wordmates-*",
+      "Condition": {
+        "StringLike": {
+          "iam:PermissionsBoundary": "arn:aws:iam::*:policy/wordmates-boundary"
+        }
+      }
+    },
+    {
+      "Sid": "FunctionRole",
+      "Effect": "Allow",
+      "Action": [
         "iam:DeleteRole",
         "iam:DeleteRolePolicy",
         "iam:GetRole",
@@ -40,7 +54,6 @@
         "iam:ListAttachedRolePolicies",
         "iam:ListInstanceProfilesForRole",
         "iam:ListRolePolicies",
-        "iam:PutRolePolicy",
         "iam:TagRole",
         "iam:UntagRole",
         "iam:UpdateAssumeRolePolicy",

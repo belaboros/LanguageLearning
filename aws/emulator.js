@@ -55,17 +55,21 @@ export function createEmulator(options) {
     }
   });
 
-  const sockets = new WebSocketServer({ server, path: '/live' });
-  sockets.on('connection', async (socket, req) => {
+  // Like API Gateway, open a connection only once $connect has agreed to it.
+  const sockets = new WebSocketServer({ noServer: true });
+  server.on('upgrade', async (req, stream, head) => {
     const connectionId = randomBytes(8).toString('base64');
     const event = (routeKey, more) => app.socket({ requestContext: { routeKey, connectionId }, ...more }).catch(fail);
-    // API Gateway passes messages on once $connect has finished, and refuses to send before that.
-    const connected = event('$connect', { headers: req.headers }).then(() => connections.set(connectionId, socket));
-    socket.on('message', (raw) => connected.then(() => event('$default', { body: raw.toString() })));
-    socket.on('close', async () => {
-      await connected;
-      connections.delete(connectionId);
-      await event('$disconnect');
+    stream.on('error', () => stream.destroy());
+    const answer = await event('$connect', { headers: req.headers });
+    if (answer?.statusCode !== 200) return stream.end(`HTTP/1.1 ${answer?.statusCode ?? 500} Refused\r\nConnection: close\r\n\r\n`);
+    sockets.handleUpgrade(req, stream, head, (socket) => {
+      connections.set(connectionId, socket);
+      socket.on('message', (raw) => event('$default', { body: raw.toString() }));
+      socket.on('close', () => {
+        connections.delete(connectionId);
+        event('$disconnect');
+      });
     });
   });
 

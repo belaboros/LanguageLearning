@@ -43,16 +43,21 @@ The root user can do anything, including closing the account.
 
 Still signed in as root:
 
-1. Go to **IAM > Policies > Create policy > JSON**. Replace the text with the contents of [`aws/deploy-policy.json`](../../aws/deploy-policy.json) and name the policy `wordmates-deploy`.
+1. Go to **IAM > Policies > Create policy > JSON** and create two policies. Replace the text with the contents of the file each time. The names must match exactly:
+
+   | Name | File | Purpose |
+   |---|---|---|
+   | `wordmates-boundary` | [`aws/boundary-policy.json`](../../aws/boundary-policy.json) | The most that the app itself can ever be allowed to do |
+   | `wordmates-deploy` | [`aws/deploy-policy.json`](../../aws/deploy-policy.json) | What the deploy user may do |
 2. Go to **IAM > Users > Create user**. Name it `wordmates-deployer` and give it access to the AWS Management Console with its own password.
 3. Choose **Attach policies directly** and select these two:
-   - `wordmates-deploy`, which you just created
+   - `wordmates-deploy`, which you just created (not `wordmates-boundary`)
    - `SignInLocalDevelopmentAccess`, which comes from AWS and allows `aws login`
 4. Open the new user's **Security credentials** tab and add an **MFA device**.
 5. Write down the 12-digit **account ID** from the menu at the top right. This user needs it to sign in.
 6. Sign out of root.
 
-The user can manage only this app's buckets, function, logs and role, plus everything in API Gateway, CloudFront and budgets, where names can't be limited in advance. Protect it like an administrator anyway, because it decides which permissions the app gets.
+The user can manage only this app's buckets, function, logs and role, plus everything in API Gateway, CloudFront and budgets, where names can't be limited in advance. It can't give the app, or itself, more rights than `wordmates-boundary` allows, and can't change that policy. It can still run code and cause costs, so always use MFA for it.
 
 ### 1.4 What you don't need
 
@@ -148,6 +153,8 @@ cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 
 The first address in `admin_emails` gets an email when a month's AWS costs pass 1, 5 and 10 dollars. Set `budget_email` to send these to someone else. They are warnings and don't stop anything.
 
+To limit costs further, you can set `max_parallel_runs`, the number of copies of the app that may run at once, for example to `20`. New AWS accounts often allow only 10 in total. AWS then refuses any number here, and that limit protects you already. To see yours, open **Lambda** in the AWS console and look for **Full account concurrency** on the dashboard.
+
 ## 6. Deploy for the first time
 
 ### 6.1 Sign in to AWS
@@ -239,6 +246,8 @@ To restore the files of the first zip, unzip it in the `LanguageLearning` folder
 
 ## 7. Deploy an update
 
+**Once only, if you first deployed before `wordmates-boundary` existed:** sign in to the AWS console as root. Create the policy `wordmates-boundary` as in [section 1.3](#13-create-a-user-for-deploying). Then open the policy `wordmates-deploy`, click **Edit**, and replace its text with the current [`aws/deploy-policy.json`](../../aws/deploy-policy.json). Sign out of root and continue here. Otherwise `terraform apply` stops with `AccessDenied` or `NoSuchEntity`.
+
 In the `LanguageLearning` folder:
 
 ```sh
@@ -256,7 +265,7 @@ Read the summary before you type `yes`. **If it says that `aws_s3_bucket.data` w
 
 After changing only `terraform.tfvars`, `aws login` and `terraform apply` are enough.
 
-**To go back to an earlier version,** find it with `git log --oneline`, run `git switch --detach <version>` and `npm ci`, and apply again. Players and points stay as they are.
+**To go back to an earlier version,** find it with `git log --oneline`, run `git switch --detach <version>` and `npm ci`, and apply again. Players and points stay as they are. Versions from before `wordmates-boundary` can't be applied any more, because the deploy user may not remove that limit.
 
 When you're done, `aws logout` ends the sign-in on your computer.
 
@@ -266,7 +275,7 @@ When you're done, `aws logout` ends the sign-in on your computer.
 |---|---|
 | `You are signed in as the root user` | Run `aws logout`, then `aws login` as `wordmates-deployer`. |
 | `No valid credential sources found` or an expired session | Run `aws login` again. |
-| `AccessDenied` or `not authorized` | Compare the `wordmates-deploy` policy in AWS with [`aws/deploy-policy.json`](../../aws/deploy-policy.json). If they match, the file lacks a permission. Don't switch to root. |
+| `AccessDenied` or `not authorized` | Compare the policies `wordmates-deploy` and `wordmates-boundary` in AWS with the files in [`aws/`](../../aws). If they match, the file lacks a permission. Don't switch to root. |
 | `Run "npm ci" in the main folder first` | Do that, then apply again. |
 | Google shows `redirect_uri_mismatch` | Compare the URI in the Google client with `terraform output google_redirect_uri`. If it is right, wait for Google's change to take effect. |
 | The app says "Signing in did not work" | Check the client ID and secret in `terraform.tfvars` and apply again. |

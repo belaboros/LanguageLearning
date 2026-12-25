@@ -77,18 +77,27 @@ export class Auth {
     return this.cookie(SESSION_COOKIE, secret, SESSION_DAYS * 86400);
   }
 
-  /** The signed-in player, or null. Test logins stop working as soon as Google login is on. */
-  playerFrom(req) {
+  /** The name under which the browser's session is saved, or null if it sent none. */
+  sessionKey(req) {
     const secret = readCookies(req)[SESSION_COOKIE];
-    const session = secret && this.store.session(sha256(secret));
+    return secret ? sha256(secret) : null;
+  }
+
+  playerFrom(req) {
+    return this.playerOf(this.sessionKey(req));
+  }
+
+  /** The signed-in player, or null. Test logins stop working as soon as Google login is on. */
+  playerOf(sessionKey) {
+    const session = sessionKey && this.store.session(sessionKey);
     if (!session || session.mode !== this.mode || session.expires < Date.now()) return null;
     const player = this.store.data.players[session.playerId];
     return player && !player.blocked ? player : null;
   }
 
   endSession(req) {
-    const secret = readCookies(req)[SESSION_COOKIE];
-    if (secret) this.store.deleteSession(sha256(secret));
+    const key = this.sessionKey(req);
+    if (key) this.store.deleteSession(key);
     return this.cookie(SESSION_COOKIE, '', 0);
   }
 
