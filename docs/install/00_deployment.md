@@ -364,9 +364,22 @@ Both are deleted after 60 days.
 
 ## 10. Take the app offline
 
+In the `LanguageLearning` folder you deployed from:
+
 ```sh
+script/90_undeploy.sh
+```
+
+[The script](../../script/90_undeploy.sh) makes both backups from [section 6.8](#68-make-backups) first. If one of them fails, it removes nothing. Then it runs `terraform destroy`, which lists what it will remove and asks you to type `yes`.
+
+**The bucket with players, points and lists stays on AWS,** so a `BucketNotEmpty` error for that one bucket is expected. If you keep `terraform/terraform.tfstate`, a new deployment uses the same bucket and everyone's data is back. The app then gets a new address, which you add to Google as in [section 6.4](#64-tell-google-the-address).
+
+If something else is left, or if nobody has ever signed in to the hosted app, so that there is no data to back up, finish by hand:
+
+```sh
+aws login
 cd terraform
 terraform destroy
 ```
 
-This removes everything except the bucket with players and points, so it ends with a `BucketNotEmpty` error for that one bucket. If you no longer want the data, sign in to the S3 console as root, then empty and delete the bucket. The deploy user can't see the list of buckets there.
+If you no longer want the data, sign in to the S3 console as root, then empty and delete the bucket. The deploy user can't see the list of buckets there. The cost emails also end when the app is removed. The weekly AWS scan is separate; [its guide](../security/automatic-scans.md) explains it.
