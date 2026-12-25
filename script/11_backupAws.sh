@@ -2,7 +2,7 @@
 #
 # Backs up the players, points and word lists of the app on AWS.
 #
-#   script/01_backupAws.sh [TARGET_DIR]
+#   script/11_backupAws.sh [TARGET_DIR]
 #
 # Signs in with "aws login", downloads db.json from the data bucket, and creates
 # backup-YYYYMMDDHHMMSS-aws.zip.enc in TARGET_DIR, which is the folder that contains the

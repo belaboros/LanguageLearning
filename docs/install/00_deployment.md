@@ -249,26 +249,28 @@ Some files aren't on GitHub. The most important one is `terraform/terraform.tfst
 In the `LanguageLearning` folder:
 
 ```sh
-script/00_backupGitHub.sh
-script/01_backupAws.sh
+script/10_backupGitHub.sh
+script/11_backupAws.sh
 ```
 
 | Script | What it saves | When to run it |
 |---|---|---|
-| [`00_backupGitHub.sh`](../../script/00_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `backup-<time>-git.zip.enc` | After each `terraform apply` or change of settings |
-| [`01_backupAws.sh`](../../script/01_backupAws.sh) | The players, points and lists of the hosted app, in `backup-<time>-aws.zip.enc`. It signs you in with `aws login` first. | Regularly, once people use the app |
+| [`10_backupGitHub.sh`](../../script/10_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `backup-<time>-git.zip.enc` | After each `terraform apply` or change of settings |
+| [`11_backupAws.sh`](../../script/11_backupAws.sh) | The players, points and lists of the hosted app, in `backup-<time>-aws.zip.enc`. It signs you in with `aws login` first. | Regularly, once people use the app |
 
-The backups go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/00_backupGitHub.sh ~/Backups`.
+The backups go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/10_backupGitHub.sh ~/Backups`.
 
 Each script asks for a password and encrypts the backup with it. **Keep the password in your password manager.** Without it, nobody can open the backup, including you. Delete older backups that end in `.zip`, because they aren't encrypted.
 
-To open a backup, decrypt it and then unzip it. The files of the first one belong in the `LanguageLearning` folder:
+To open a backup, give its file name to [`20_unzip_backup.sh`](../../script/20_unzip_backup.sh):
 
 ```sh
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in backup-<time>-git.zip.enc -out backup.zip
+script/20_unzip_backup.sh ../backup-<time>-git.zip.enc
 ```
 
-Delete `backup.zip` afterwards. The original files on your computer aren't encrypted by this, so also turn on FileVault on a Mac (**System Settings > Privacy & Security**), or your system's disk encryption.
+It asks for the password and puts the files in a new folder, `backup_restored`, next to the backup. To restore a `-git` backup, copy the files you need from there to the same places in the `LanguageLearning` folder. **Don't replace a newer `terraform.tfstate` with an old one,** or Terraform loses track of later changes. Delete `backup_restored` when you're done, because its files aren't encrypted.
+
+The original files on your computer aren't encrypted by this, so also turn on FileVault on a Mac (**System Settings > Privacy & Security**), or your system's disk encryption.
 
 AWS also keeps replaced versions of the hosted data for 30 days.
 
@@ -286,10 +288,10 @@ If the emergency stop is new for you, also do sections [6.6](#66-confirm-the-ala
 In the `LanguageLearning` folder, run:
 
 ```sh
-script/10_redeploy.sh
+script/00_redeploy.sh
 ```
 
-[The script](../../script/10_redeploy.sh) runs the commands below, waits for a key after each one, and stops if one fails. You can also run them yourself:
+[The script](../../script/00_redeploy.sh) runs the commands below, waits for a key after each one, and stops if one fails. You can also run them yourself:
 
 ```sh
 git fetch

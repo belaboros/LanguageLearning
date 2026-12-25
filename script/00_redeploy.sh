@@ -2,7 +2,7 @@
 #
 # Deploys the current main branch to AWS, one command at a time.
 #
-#   script/10_redeploy.sh
+#   script/00_redeploy.sh
 #
 # After each command, it waits until you press a key. It stops if a command fails. Press Ctrl+C
 # to stop it yourself. "terraform apply" shows what it will change and asks before it starts.
@@ -45,7 +45,7 @@ main() {
   pause
   run terraform apply
 
-  printf '\nDone. Now make a backup with script/00_backupGitHub.sh.\n'
+  printf '\nDone. Now make a backup with script/10_backupGitHub.sh.\n'
   exit
 }
 
