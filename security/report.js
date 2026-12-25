@@ -10,6 +10,7 @@ export const NOT_FOR_US = {
     'config_delegated_admin_and_org_aggregator_all_regions',
     'guardduty_delegated_admin_enabled_all_regions',
     'iam_root_credentials_management_enabled',
+    'organizations_scp_check_deny_regions',
     'securityhub_delegated_admin_enabled_all_regions',
   ],
   'a paid service that costs more than it helps here': [
@@ -19,7 +20,20 @@ export const NOT_FOR_US = {
   ],
   'an authenticator app or passkey is enough': ['iam_root_hardware_mfa_enabled', 'iam_user_hardware_mfa_enabled'],
 };
-const ignored = new Set(Object.values(NOT_FOR_US).flat());
+// Findings that are accepted only for these resources. On any other one they are still reported.
+export const ACCEPTED = {
+  // Deploying needs these rights. The policy wordmates-boundary limits what they can do.
+  iam_policy_allows_privilege_escalation: ['wordmates-deploy'],
+  // They carry alerts, no passwords or player data. A key of one's own costs money, and a mistake
+  // with it could block the alerts or the emergency stop.
+  sns_topics_kms_encryption_at_rest_enabled: ['scan-wordmates', 'wordmates-alerts', 'wordmates-stop'],
+};
+const notForUs = new Set(Object.values(NOT_FOR_US).flat());
+const isLeftOut = ({ metadata, resources }) => {
+  const names = ACCEPTED[metadata.event_code] ?? [];
+  // The name is the last part of an ARN, such as arn:aws:iam::1:policy/name
+  return notForUs.has(metadata.event_code) || (resources?.length > 0 && resources.every((r) => names.includes(r.uid.split(/[:/]/).pop())));
+};
 // If the scan can't see these, "no problems" would mean nothing.
 const EXPECTED = { storage: 'wordmates-data-', function: 'wordmates-app' };
 
@@ -27,7 +41,7 @@ const shorten = (text) => (text.length > 300 ? `${text.slice(0, 300)}...` : text
 
 export function report({ prowler, access, last, file }) {
   const failed = prowler.filter((f) => f.status_code === 'FAIL');
-  const serious = failed.filter((f) => ['Critical', 'High'].includes(f.severity) && !ignored.has(f.metadata.event_code));
+  const serious = failed.filter((f) => ['Critical', 'High'].includes(f.severity) && !isLeftOut(f));
   const resources = prowler.flatMap((f) => f.resources ?? []).map((r) => `${r.uid} ${r.name}`);
   const missing = Object.entries(EXPECTED)
     .filter(([, name]) => !resources.some((r) => r.includes(name)))
@@ -75,7 +89,7 @@ export function report({ prowler, access, last, file }) {
     ...list('NEW', fresh),
     ...list('STILL OPEN', old),
     '',
-    `Prowler made ${prowler.length} checks. ${failed.length - serious.length} findings that are less serious, or from rules that don't fit a small app, are only in the full report.`,
+    `Prowler made ${prowler.length} checks. ${failed.length - serious.length} findings that are less serious, from rules that don't fit a small app, or already accepted, are only in the full report.`,
     '',
     'To get the full report, sign in as wordmates-deployer:',
     '  aws login',
