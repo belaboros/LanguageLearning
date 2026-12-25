@@ -33,6 +33,7 @@ resource "aws_ssm_parameter" "google_client_secret" {
 
 resource "aws_lambda_function" "app" {
   function_name    = local.name
+  description      = "The Wordmates app"
   filename         = data.archive_file.code.output_path
   source_code_hash = data.archive_file.code.output_base64sha256
   handler          = "aws/lambda.handler"
@@ -78,6 +79,8 @@ resource "aws_iam_role" "app" {
       Effect    = "Allow"
       Principal = { Service = "lambda.amazonaws.com" }
       Action    = "sts:AssumeRole"
+      # Only for functions of this account
+      Condition = { StringEquals = { "aws:SourceAccount" = local.account } }
     }]
   })
 }

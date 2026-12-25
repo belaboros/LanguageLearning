@@ -41,3 +41,20 @@ test('the scan email groups repeated findings and leaves out rules that do not f
   assert.match(email, /- HIGH: No trail\. \(2 times\)/);
   assert.doesNotMatch(email, /detail of gd/);
 });
+
+test('the scan email leaves out accepted findings only for the named resources', () => {
+  const on = (check, uid) => ({ ...finding(uid, 'High'), metadata: { event_code: check }, resources: [{ uid, name: uid }] });
+  const { ids } = report({
+    prowler: [
+      on('iam_policy_allows_privilege_escalation', 'arn:aws:iam::1:policy/wordmates-deploy'),
+      on('iam_policy_allows_privilege_escalation', 'arn:aws:iam::1:policy/other'),
+      on('sns_topics_kms_encryption_at_rest_enabled', 'arn:aws:sns:eu-central-1:1:wordmates-stop'),
+      on('sns_topics_not_publicly_accessible', 'arn:aws:sns:eu-central-1:1:wordmates-stop'),
+      on('organizations_scp_check_deny_regions', 'arn:aws:organizations::1:unknown'),
+    ],
+    access: [],
+    last: [],
+    file,
+  });
+  assert.deepEqual(ids, ['arn:aws:iam::1:policy/other', 'arn:aws:sns:eu-central-1:1:wordmates-stop']);
+});

@@ -6,6 +6,7 @@
 
 resource "aws_lambda_function" "stop" {
   function_name    = "wordmates-stop"
+  description      = "Switches Wordmates off when it gets too expensive"
   filename         = data.archive_file.code.output_path
   source_code_hash = data.archive_file.code.output_base64sha256
   handler          = "aws/stop.handler"

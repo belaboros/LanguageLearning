@@ -52,7 +52,7 @@ If the stack fails because of `AccessAnalyzer`, your kind of account doesn't hav
 
 ## Read the results
 
-The email lists critical and high findings, new ones first. Prowler measures against rules for companies, so the email leaves out those that don't fit one small app. [`security/report.js`](../../security/report.js) lists them with the reasons, and the full report still contains them. The email says so if the scan did not see the app's storage or function.
+The email lists critical and high findings, new ones first. Prowler measures against rules for companies, so the email leaves out those that don't fit one small app, and a few findings that were looked at and accepted. [`security/report.js`](../../security/report.js) lists both with the reasons, and the full report still contains them. The email says so if the scan did not see the app's storage or function.
 
 A green AWS scan on GitHub means only that the scan **ran**. The findings are only in the email and the report, because anyone can read this repository's Actions logs.
 
