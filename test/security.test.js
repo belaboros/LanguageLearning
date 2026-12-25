@@ -6,6 +6,7 @@ const finding = (id, severity, status = 'FAIL') => ({
   status_code: status,
   severity,
   status_detail: `detail of ${id}`,
+  metadata: { event_code: 'some_check' },
   finding_info: { uid: id, title: id },
   resources: [{ uid: 'arn:aws:s3:::wordmates-data-1', name: 'wordmates-data-1' }, { uid: 'x', name: 'wordmates-app' }],
 });
@@ -21,7 +22,7 @@ test('the scan email lists serious findings and marks new ones', () => {
   assert.deepEqual(ids, ['access 1', 'b', 'a']);
   assert.match(email, /3 serious findings, 2 of them new/);
   assert.match(email, /NEW \(2\)\n- PUBLIC: arn:aws:s3:::open \(s3:GetObject\)\n- CRITICAL: detail of b\n\nSTILL OPEN \(1\)\n- HIGH: detail of a/);
-  assert.match(email, /1 less serious findings/);
+  assert.match(email, /1 findings that are less serious/);
   assert.doesNotMatch(email, /WARNING|could not be read/);
 });
 
@@ -29,4 +30,14 @@ test('the scan email says when the scan was incomplete', () => {
   const { email } = report({ prowler: [{ ...finding('a', 'High', 'PASS'), resources: [] }], access: undefined, last: [], file });
   assert.match(email, /WARNING: the scan did not see the app's storage and function/);
   assert.match(email, /Access Analyzer could not be read/);
+});
+
+test('the scan email groups repeated findings and leaves out rules that do not fit', () => {
+  const inRegion = (region) => ({ ...finding(`trail-${region}`, 'High'), status_detail: 'No trail.' });
+  const prowler = [inRegion('a'), inRegion('b'), { ...finding('gd', 'High'), metadata: { event_code: 'guardduty_is_enabled' } }];
+  const { email, ids } = report({ prowler, access: [], last: ['trail-a'], file });
+  assert.deepEqual(ids, ['trail-a', 'trail-b']);
+  assert.match(email, /1 serious findings, 1 of them new/);
+  assert.match(email, /- HIGH: No trail\. \(2 times\)/);
+  assert.doesNotMatch(email, /detail of gd/);
 });

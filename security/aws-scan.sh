@@ -24,7 +24,9 @@ fail() {
   fi
   exit 1
 }
-trap 'rm -rf "$work"' EXIT
+# Prowler's files belong to another user, so deleting them fails here. That must not make a finished
+# scan look failed. GitHub deletes the whole machine after the run anyway.
+trap 'rm -rf "$work" 2>/dev/null || true' EXIT
 
 if [ -z "${ROLE_ARN:-}" ]; then
   echo "::warning::Nothing was scanned: the secret AWS_SCAN_ROLE_ARN isn't set yet. See docs/security/automatic-scans.md."

@@ -76,7 +76,10 @@ Typed answers allow for the way teachers write lists:
 
 ## Security scans
 
-GitHub checks the code on every change, and the AWS account every week. **[How to set them up and read the results](docs/security/automatic-scans.md)**
+GitHub checks the code on every change, and the AWS account every week. A deeper review runs every month.
+
+- **[How to start them by hand](docs/security_scanning.md)**
+- **[How to set them up and read the results](docs/security/automatic-scans.md)**
 
 ## Settings
 
