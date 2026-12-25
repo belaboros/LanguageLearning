@@ -1,0 +1,296 @@
+// The web server: static files from /public and the JSON API under /api.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isPlayable } from '../public/shared/quiz.js';
+import { LIMITS } from '../public/shared/text.js';
+import { Auth, cleanEmail, LoginError } from './auth.js';
+import { answerDaily, dailyView, startDaily } from './daily.js';
+import { attachLobby } from './lobby.js';
+import { sameOrigin } from './origin.js';
+import { PRACTICE_CAP, weekStart } from './store.js';
+
+const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
+const MAX_BODY = 256 * 1024;
+const MAX_PRACTICE_ROUND = 20;
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function readRaw(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new HttpError(413, 'That is too much text at once.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString();
+}
+
+async function readBody(req) {
+  const raw = await readRaw(req);
+  try {
+    const body = JSON.parse(raw || '{}');
+    if (body && typeof body === 'object') return body;
+  } catch {
+    // reported below
+  }
+  throw new HttpError(400, 'The request could not be read.');
+}
+
+function text(value, max, label) {
+  const clean = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!clean) throw new HttpError(400, `${label} is missing.`);
+  if (clean.length > max) throw new HttpError(400, `${label} can have at most ${max} characters.`);
+  return clean;
+}
+
+function language(value) {
+  if (typeof value !== 'string' || !/^[a-z]{2,3}$/.test(value)) throw new HttpError(400, 'Choose both languages.');
+  return value;
+}
+
+function deckFields(body) {
+  const foreignLang = language(body.foreignLang);
+  const nativeLang = language(body.nativeLang);
+  if (foreignLang === nativeLang) throw new HttpError(400, 'Choose two different languages.');
+  if (!Array.isArray(body.words)) throw new HttpError(400, 'The word list is missing.');
+  if (body.words.length > LIMITS.words) throw new HttpError(400, `A list can have at most ${LIMITS.words} words.`);
+  const words = body.words.map((w) => ({
+    foreign: text(w?.foreign, LIMITS.text, 'A word'),
+    native: text(w?.native, LIMITS.text, 'A meaning'),
+  }));
+  if (!isPlayable(words)) throw new HttpError(400, 'A list needs at least 4 different words with different meanings.');
+  return { title: text(body.title, LIMITS.title, 'The list name'), foreignLang, nativeLang, words };
+}
+
+const profile = (body) => ({ name: text(body.name, 20, 'Your name'), avatar: text(body.avatar, 8, 'Your picture') });
+
+export function createApp(store, { auth: authConfig, roomOptions }) {
+  const auth = new Auth(store, authConfig);
+  const meView = (player) => {
+    const { id, name, avatar, email, suggestedName, course, stats } = player;
+    return {
+      ...{ id, name, avatar, email, suggestedName, course, stats },
+      admin: auth.isAdmin(player),
+      streak: store.currentStreak(player),
+      points: store.pointsByPlayer()[id] ?? 0,
+    };
+  };
+
+  const courseFrom = (value) => {
+    if (!store.courses().includes(value)) throw new HttpError(404, 'There are no word lists for that language.');
+    return value;
+  };
+
+  const need = (value, status, message) => {
+    if (!value) throw new HttpError(status, message);
+    return value;
+  };
+
+  const ownDeck = (id, player) => {
+    const deck = need(store.deck(id), 404, 'That word list no longer exists.');
+    if (deck.ownerId !== player.id) throw new HttpError(403, 'Only the person who added a list can change it.');
+    return deck;
+  };
+
+  const NOT_ENOUGH = 'There are not enough words for a daily challenge yet.';
+
+  const nameOf = (id) => store.data.players[id]?.name ?? null;
+
+  const inviteView = ({ code, note, email, invitedBy, created, expires, usedBy }) => ({
+    ...{ code, note, email, created, usedBy },
+    invitedBy: nameOf(invitedBy),
+    expired: !usedBy && expires < Date.now(),
+  });
+
+  // Only administrators. Checked on the server for every request, whatever the browser shows.
+  const adminRoutes = {
+    'GET /api/admin': () => ({
+      invitations: Object.values(store.data.invitations).filter((i) => !i.usedBy).map(inviteView).reverse(),
+      members: Object.values(store.data.players)
+        .filter((p) => p.email)
+        .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, email: p.email, joined: p.joined, blocked: Boolean(p.blocked), admin: auth.isAdmin(p) })),
+    }),
+    'POST /api/admin/invitations': ({ player, body }) => {
+      const note = text(body.note, 40, 'The name');
+      const email = body.email ? cleanEmail(text(body.email, 200, 'The email address')) : null;
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'That email address is not complete.');
+      return inviteView(store.createInvitation({ note, email, invitedBy: player.id }));
+    },
+    'DELETE /api/admin/invitations': ({ query }) => {
+      const invitation = need(store.invitation(query.get('code')), 404, 'That invitation no longer exists.');
+      if (invitation.usedBy) throw new HttpError(409, 'That invitation was already used.');
+      store.deleteInvitation(invitation.code);
+      return {};
+    },
+    'POST /api/admin/access': ({ body }) => {
+      const member = need(Object.hasOwn(store.data.players, body.id) && store.data.players[body.id], 404, 'That member no longer exists.');
+      if (auth.isAdmin(member)) throw new HttpError(403, 'Administrators are set in the server settings.');
+      store.updatePlayer(member, { blocked: Boolean(body.blocked) });
+      if (member.blocked) {
+        store.deleteSessionsOf(member.id);
+        lobby.disconnect(member.id);
+      }
+      return {};
+    },
+  };
+
+  // Every route gets the signed-in player.
+  const routes = {
+    'GET /api/state': ({ player }) => ({
+      me: meView(player),
+      decks: store.decks.map((d) => ({ ...d, owner: store.data.players[d.ownerId]?.name ?? null })),
+      courses: store.courses(),
+    }),
+    'PATCH /api/me': ({ player, body }) => {
+      const changes = body.name === undefined ? {} : { ...profile(body), suggestedName: undefined };
+      if (body.course !== undefined) changes.course = courseFrom(body.course);
+      store.updatePlayer(player, changes);
+      return meView(player);
+    },
+    'POST /api/claim': ({ player, body }) => ({ claimed: Boolean(store.claimOldPlayer(player, body.token)) }),
+    'POST /api/decks': ({ player, body }) => store.saveDeck(null, { ...deckFields(body), ownerId: player.id }),
+    'PUT /api/decks': ({ player, body, query }) => store.saveDeck(ownDeck(query.get('id'), player), deckFields(body)),
+    'DELETE /api/decks': ({ player, query }) => {
+      const deck = ownDeck(query.get('id'), player);
+      store.deleteDeck(deck.id);
+      return {};
+    },
+    'GET /api/daily': ({ player, query }) =>
+      need(dailyView(store, courseFrom(query.get('course')), player), 409, NOT_ENOUGH),
+    'POST /api/daily/start': ({ player, body }) =>
+      need(startDaily(store, courseFrom(body.course), player), 409, NOT_ENOUGH),
+    'POST /api/daily/answer': ({ player, body }) => {
+      const answer = typeof body.answer === 'string' ? body.answer.slice(0, 200) : '';
+      return need(
+        answerDaily(store, body.course, player, body.index, answer),
+        409,
+        'That question was already answered. Reload the page to continue.',
+      );
+    },
+    'POST /api/practice': ({ player, body }) => {
+      const correct = Math.floor(Number(body.correct));
+      if (!(correct >= 0 && correct <= MAX_PRACTICE_ROUND)) throw new HttpError(400, 'That score is not valid.');
+      store.addStat(player.id, 'practiceCorrect', correct);
+      return { earned: store.addPoints(player.id, 'practice', correct), cap: PRACTICE_CAP };
+    },
+    'GET /api/leaderboard': () => ({
+      week: store.leaderboard(weekStart(store.today())),
+      all: store.leaderboard(),
+    }),
+  };
+
+  async function api(req, url) {
+    const key = `${req.method} ${url.pathname}`;
+    const player = auth.playerFrom(req);
+
+    // What the login screen needs to know, for visitors as well
+    if (key === 'GET /api/session') {
+      const invitation = store.invitation(url.searchParams.get('invite') ?? '');
+      return {
+        me: player && meView(player),
+        login: auth.mode,
+        invitation: invitation && { note: invitation.note, invitedBy: nameOf(invitation.invitedBy), usable: auth.usable(invitation) },
+      };
+    }
+
+    need(player, 401, 'Please sign in.');
+    const isAdminRoute = Object.hasOwn(adminRoutes, key);
+    const route = need(isAdminRoute ? adminRoutes[key] : Object.hasOwn(routes, key) && routes[key], 404, 'Not found.');
+    if (isAdminRoute && !auth.isAdmin(player)) throw new HttpError(403, 'Only administrators can do this.');
+    const body = req.method === 'GET' ? {} : await readBody(req);
+    // Someone who has just registered must choose a name before anything else.
+    if (!player.name && !['PATCH /api/me', 'POST /api/claim'].includes(key)) throw new HttpError(403, 'Choose a name first.');
+    return route({ player, body, query: url.searchParams });
+  }
+
+  /** Signing in and out. These are page visits, so they answer with redirects. */
+  async function login(req, url, res) {
+    const redirect = (location, ...cookies) => {
+      res.writeHead(303, { Location: location, 'Set-Cookie': cookies, 'Cache-Control': 'no-store' });
+      res.end();
+    };
+    const key = `${req.method} ${url.pathname}`;
+    try {
+      if (key === 'GET /auth/google' && auth.mode === 'google') {
+        const { location, cookie } = auth.beginGoogle((url.searchParams.get('invite') ?? '').slice(0, 64));
+        return redirect(location, cookie);
+      }
+      if (key === 'GET /auth/google/callback' && auth.mode === 'google') {
+        const player = await auth.finishGoogle(req, url.searchParams);
+        return redirect('/', auth.startSession(player), auth.clearLogin);
+      }
+      if (key === 'POST /auth/test' && auth.mode === 'test') {
+        const form = new URLSearchParams(await readRaw(req));
+        return redirect('/', auth.startSession(auth.testLogin(form.get('email'), form.get('invite') ?? '')));
+      }
+      if (key === 'POST /auth/logout') {
+        const player = auth.playerFrom(req);
+        const cookie = auth.endSession(req);
+        if (player) lobby.disconnect(player.id);
+        return redirect('/', cookie);
+      }
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      const reason = error instanceof LoginError ? error.reason : 'failed';
+      if (reason === 'failed') console.error(`Login failed: ${error.message}`);
+      return redirect(`/#/login/${reason}`, auth.clearLogin);
+    }
+    throw new HttpError(404, 'Not found.');
+  }
+
+  async function staticFile(url, res) {
+    let path;
+    try {
+      path = normalize(join(PUBLIC_DIR, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));
+    } catch {
+      throw new HttpError(400, 'Bad address.');
+    }
+    if (!path.startsWith(PUBLIC_DIR + sep) || path.includes('\0')) throw new HttpError(404, 'Not found.');
+    const content = await readFile(path).catch(() => {
+      throw new HttpError(404, 'Not found.');
+    });
+    res.writeHead(200, {
+      'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'same-origin',
+    });
+    res.end(content);
+  }
+
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (req.method !== 'GET' && !sameOrigin(req, auth.publicUrl)) throw new HttpError(403, 'Wrong origin.');
+      if (url.pathname.startsWith('/auth/')) return await login(req, url, res);
+      if (!url.pathname.startsWith('/api/')) return await staticFile(url, res);
+      const result = await api(req, url);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(result));
+    } catch (error) {
+      if (!(error instanceof HttpError)) console.error(error);
+      const known = error instanceof HttpError;
+      res.writeHead(known ? error.status : 500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: known ? error.message : 'Something went wrong on the server.' }));
+    }
+  });
+
+  const lobby = attachLobby(server, store, auth, roomOptions);
+  return { server, close: () => (lobby.close(), server.close()) };
+}
+
