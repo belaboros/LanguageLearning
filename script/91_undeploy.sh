@@ -2,7 +2,7 @@
 #
 # Takes the app off AWS, after making both backups.
 #
-#   script/90_undeploy.sh [TARGET_DIR]
+#   script/91_undeploy.sh [TARGET_DIR]
 #
 # The backups go to TARGET_DIR, as in 10_backupGitHub.sh and 11_backupAws.sh. If one of them fails,
 # nothing is removed. "terraform destroy" lists what it will remove and asks before it starts.

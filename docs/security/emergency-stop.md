@@ -34,7 +34,15 @@ The same test runs every Monday, and GitHub emails you if it fails. It doesn't p
 
 ## Stop the app yourself
 
-Start the workflow as in step 7, but choose **stop**. You get the email "Wordmates was switched off". If the run is red, or the email says that stopping failed, the app may still be on.
+On the computer you deploy from, run this in the `LanguageLearning` folder. It doesn't need the setup above:
+
+```sh
+script/90_stop.sh
+```
+
+From anywhere else, start the workflow as in step 7, but choose **stop**.
+
+Either way, you get the email "Wordmates was switched off". If the script or the email says that stopping failed, or the run is red, the app may still be on.
 
 The workflow's page is public, so anyone can see that the app was stopped, but not why.
 

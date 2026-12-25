@@ -232,13 +232,13 @@ AWS sends an email with the subject **AWS Notification - Subscription Confirmati
 
 ### 6.7 Try the emergency stop
 
-Do this once, at a time when nobody is using the app. It really switches the app off:
+Do this once, at a time when nobody is using the app. It really switches the app off. In the `LanguageLearning` folder:
 
 ```sh
-aws lambda invoke --function-name wordmates-stop /dev/stdout
+script/90_stop.sh
 ```
 
-The answer must not contain `FunctionError`, and you should get the email "Wordmates was switched off". If it contains `FunctionError`, or the email says that stopping failed, compare the policy `wordmates-boundary` in AWS with [`aws/boundary-policy.json`](../../aws/boundary-policy.json).
+[The script](../../script/90_stop.sh) signs you in with `aws login` and starts the function `wordmates-stop`. It should end with "The app is switched off", and you should get the email "Wordmates was switched off". If the script or the email says that stopping failed, compare the policy `wordmates-boundary` in AWS with [`aws/boundary-policy.json`](../../aws/boundary-policy.json).
 
 Then run `terraform apply` to switch the app on again. This takes several minutes.
 
@@ -354,7 +354,7 @@ These emails don't stop anything:
 
 | Alarm | Meaning | What to do |
 |---|---|---|
-| `wordmates-traffic` | Unusually many requests | Check whether a big group is playing. If not, watch the costs. To stop the app at once, use the command in [6.7](#67-try-the-emergency-stop). |
+| `wordmates-traffic` | Unusually many requests | Check whether a big group is playing. If not, watch the costs. To stop the app at once, use the script in [6.7](#67-try-the-emergency-stop). |
 | `wordmates-refused` | Many refused requests or sign-ins | Look at the log below. On the **Members** page, remove anyone you don't know. |
 | `wordmates-errors` | The app fails often | Look at the log below. |
 
@@ -368,10 +368,10 @@ Both are deleted after 60 days.
 In the `LanguageLearning` folder you deployed from:
 
 ```sh
-script/90_undeploy.sh
+script/91_undeploy.sh
 ```
 
-[The script](../../script/90_undeploy.sh) makes both backups from [section 6.8](#68-make-backups) first. If one of them fails, it removes nothing. Then it runs `terraform destroy`, which lists what it will remove and asks you to type `yes`.
+[The script](../../script/91_undeploy.sh) makes both backups from [section 6.8](#68-make-backups) first. If one of them fails, it removes nothing. Then it runs `terraform destroy`, which lists what it will remove and asks you to type `yes`.
 
 **The bucket with players, points and lists stays on AWS,** so a `BucketNotEmpty` error for that one bucket is expected. If you keep `terraform/terraform.tfstate`, a new deployment uses the same bucket and everyone's data is back. The app then gets a new address, which you add to Google as in [section 6.4](#64-tell-google-the-address).
 
