@@ -7,9 +7,9 @@ Tools from others check the code and the AWS account, so the result doesn't depe
 | **Code checks**: [CodeQL](https://codeql.github.com/), [Gitleaks](https://github.com/gitleaks/gitleaks), `npm audit` | Flaws in the code, leaked passwords and keys, packages with known flaws | On every pull request, every change of `main`, and Mondays | On GitHub: **Security** for CodeQL, **Actions** for the others |
 | **AWS scan**: [Prowler](https://github.com/prowler-cloud/prowler), [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) | Public storage, excessive permissions, risky settings in the real account | Mondays | By email, with the full report in a private bucket |
 
-**To start one by hand,** open [Code checks](https://github.com/belaboros/LanguageLearning/actions/workflows/code-checks.yml) or [AWS scan](https://github.com/belaboros/LanguageLearning/actions/workflows/aws-scan.yml) and click **Run workflow**. GitHub offers this button, and the Monday runs, only once these files are on `main`.
+**To start one by hand,** see [Starting the security checks](../security_scanning.md).
 
-These tools rarely notice mistakes in rules, such as an invitation that works twice. The deep review is for that.
+These tools rarely notice mistakes in rules, such as an invitation that works twice. The [deep review](../security_scanning.md#deep-review) is for that.
 
 ## Set up GitHub
 
@@ -44,7 +44,7 @@ If the stack fails because of `AccessAnalyzer`, your kind of account doesn't hav
 
 ### 3. Try it
 
-Once this is on `main`, click **Run workflow** as described above. The email should arrive within an hour.
+[Start the AWS scan by hand](../security_scanning.md#aws-scan). The email should arrive a few minutes later.
 
 ## Read the results
 
