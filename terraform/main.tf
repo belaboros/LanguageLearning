@@ -41,5 +41,7 @@ locals {
   # The most that the app's roles can ever do. The deploy user may only create roles with this limit.
   boundary = "arn:aws:iam::${local.account}:policy/wordmates-boundary"
 
-  alert_email = coalesce(var.budget_email, var.admin_emails[0])
+  # Who gets the cost warnings and alarms. budget_email is the older setting for a single address.
+  chosen_emails = distinct(concat(compact([var.budget_email]), var.budget_emails))
+  alert_emails  = length(local.chosen_emails) > 0 ? local.chosen_emails : [var.admin_emails[0]]
 }

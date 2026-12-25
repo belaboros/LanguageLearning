@@ -21,7 +21,7 @@ resource "aws_budgets_budget" "monthly" {
       comparison_operator        = "GREATER_THAN"
       threshold_type             = "ABSOLUTE_VALUE"
       threshold                  = notification.value
-      subscriber_email_addresses = [local.alert_email]
+      subscriber_email_addresses = local.alert_emails
       subscriber_sns_topic_arns  = notification.value == var.monthly_cost_limit ? [aws_sns_topic.stop.arn] : []
     }
   }

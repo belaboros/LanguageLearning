@@ -151,7 +151,13 @@ Create the file, then open it in an editor and fill it in:
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 ```
 
-The first address in `admin_emails` gets an email when a month's AWS costs pass 1, 5 and 10 dollars. Set `budget_email` to send these to someone else. Passing 5 dollars also **switches the app off**. Set `monthly_cost_limit` to choose another amount. [Section 9](#9-if-the-app-was-switched-off-or-you-get-an-alarm) explains how to switch it on again.
+The first address in `admin_emails` gets an email when a month's AWS costs pass 1, 5 and 10 dollars. Set `budget_emails` to send these to other people, up to 10. Passing 5 dollars also **switches the app off**. Set `monthly_cost_limit` to choose another amount. [Section 9](#9-if-the-app-was-switched-off-or-you-get-an-alarm) explains how to switch it on again.
+
+```
+budget_emails = ["a@example.com", "b@example.com"]
+```
+
+If the app is already deployed, put the address that gets these emails now first. It then stays confirmed. If another one comes first, AWS asks both to confirm again. If you used the older setting `budget_email`, move its address to the front of `budget_emails` and delete the old line. As long as `budget_email` is there, its address gets the emails too.
 
 To limit costs further, you can set `max_parallel_runs`, the number of copies of the app that may run at once, for example to `20`. New AWS accounts often allow only 10 in total. AWS then refuses any number here, and that limit protects you already. To see yours, open **Lambda** in the AWS console and look for **Full account concurrency** on the dashboard.
 
@@ -228,7 +234,9 @@ If it fails, nothing was changed:
 
 ### 6.6 Confirm the alarm emails
 
-AWS sends an email with the subject **AWS Notification - Subscription Confirmation** to the first address in `admin_emails`, or to `budget_email`. Click **Confirm subscription** in it. Without this, you get no alarms and no email when the app is switched off.
+AWS sends an email with the subject **AWS Notification - Subscription Confirmation** to the first address in `admin_emails`, or to each address in `budget_emails`. Click **Confirm subscription** in every one of them. An address that isn't confirmed gets no alarms and no email when the app is switched off.
+
+If you add an address later, run `terraform apply` and confirm the new address in the same way.
 
 ### 6.7 Try the emergency stop
 
