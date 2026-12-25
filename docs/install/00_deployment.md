@@ -283,7 +283,13 @@ AWS also keeps replaced versions of the hosted data for 30 days.
 
 If the emergency stop is new for you, also do sections [6.6](#66-confirm-the-alarm-emails) and [6.7](#67-try-the-emergency-stop) after deploying.
 
-In the `LanguageLearning` folder:
+In the `LanguageLearning` folder, run:
+
+```sh
+script/10_redeploy.sh
+```
+
+[The script](../../script/10_redeploy.sh) runs the commands below, waits for a key after each one, and stops if one fails. You can also run them yourself:
 
 ```sh
 git fetch
@@ -296,7 +302,7 @@ terraform init
 terraform apply
 ```
 
-Read the summary before you type `yes`. **If it says that `aws_s3_bucket.data` will be destroyed or replaced, type `no`.** That bucket holds the players and points.
+Read the summary of `terraform apply` before you type `yes`. **If it says that `aws_s3_bucket.data` will be destroyed or replaced, type `no`.** That bucket holds the players and points.
 
 After changing only `terraform.tfvars`, `aws login` and `terraform apply` are enough.
 
