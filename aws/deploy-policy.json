@@ -38,7 +38,7 @@
       ],
       "Resource": "arn:aws:iam::*:role/wordmates-*",
       "Condition": {
-        "StringLike": {
+        "ArnLike": {
           "iam:PermissionsBoundary": "arn:aws:iam::*:policy/wordmates-boundary"
         }
       }
