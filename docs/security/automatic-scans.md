@@ -62,6 +62,8 @@ A green AWS scan on GitHub means only that the scan **ran**. The findings are on
 - **Can't read:** players, points, word lists, the app's logs and the Google client secret.
 - **Can't change** anything except its own bucket, and can send mail only to its own topic.
 
+For a confirmed critical problem, the [emergency stop](emergency-stop.md) can switch the app off. It has a role of its own.
+
 ## If something goes wrong
 
 - **A scan failed:** GitHub emails you. For the AWS scan, the log names a file with the details in the private bucket. Read it signed in as root, or as `wordmates-deployer` with `aws s3 cp`.

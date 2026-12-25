@@ -332,16 +332,17 @@ Before you paste an error anywhere, remove secrets from it.
 
 ### The app was switched off
 
-This happens automatically when
+This happens when
 
-- the month's AWS costs pass `monthly_cost_limit`, 5 dollars by default, or
-- the pages send more than 10 GB or get more than 500,000 requests in an hour. A class needs a tiny part of that.
+- the month's AWS costs pass `monthly_cost_limit`, 5 dollars by default,
+- the pages send more than 10 GB or get more than 500,000 requests in an hour. A class needs a tiny part of that, or
+- there is a critical security problem. The [emergency stop](../security/emergency-stop.md) explains when, and how to allow it.
 
 The costs are those of the whole AWS account, before credits. **The limit isn't exact.** AWS updates costs only about once a day, so an attack can cost more before the app stops, by a rough estimate about 10 dollars a day.
 
 To switch the app on again:
 
-1. Find out why it was stopped. The email names the reason. For costs, open **Billing and Cost Management > Cost Explorer** in the AWS console as root.
+1. Find out why it was stopped. The email names the reason. For costs, open **Billing and Cost Management > Cost Explorer** in the AWS console as root. For a security problem, merge the fix before you continue.
 2. If the costs passed the limit, set a higher `monthly_cost_limit` in `terraform/terraform.tfvars`. AWS reports each limit only once a month, so without a new one, nothing would stop the app again this month.
 3. Run `aws login` and `terraform apply`. This takes several minutes.
 
