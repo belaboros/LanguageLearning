@@ -1,0 +1,153 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Read-only access for the weekly security scan of Wordmates, and a private place for its results.
+  See docs/security/automatic-scans.md in the repository.
+
+# Nothing here is named "wordmates-...", so that wordmates-deployer can't change it.
+
+Parameters:
+  Email:
+    Type: String
+    Description: Gets the results. AWS first sends a message with a link to confirm the address.
+    AllowedPattern: "[^@\\s]+@[^@\\s]+"
+  DeployUser:
+    Type: String
+    Default: wordmates-deployer
+    Description: Existing user that may read the reports.
+  AccessAnalyzer:
+    Type: String
+    Default: "yes"
+    AllowedValues: ["yes", "no"]
+    Description: Choose "no" only if AWS says that Access Analyzer isn't available in this account.
+  GitHubSubject:
+    Type: String
+    Default: repo:belaboros@12049437/LanguageLearning@1510186694:ref:refs/heads/main
+    Description: Only this repository and branch may start a scan. The numbers are GitHub's fixed ids.
+
+Conditions:
+  UseAccessAnalyzer: !Equals [!Ref AccessAnalyzer, "yes"]
+
+Resources:
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: scan-wordmates
+      Description: Weekly read-only security scan, started from GitHub
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHub }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/SecurityAudit # made by AWS: reads settings, changes nothing
+      Policies:
+        - PolicyName: results
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: SaveResults
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Reports.Arn}/*"
+              - Sid: CompareWithLastTime
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${Reports.Arn}/last.json"
+              - Sid: SendEmail
+                Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref Topic
+              # SecurityAudit doesn't allow these today. This keeps it so if AWS extends it.
+              - Sid: NeverReadPlayers
+                Effect: Deny
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                NotResource: !Sub "${Reports.Arn}/last.json"
+              - Sid: NeverReadLogs
+                Effect: Deny
+                Action: [logs:GetLogEvents, logs:FilterLogEvents, logs:StartQuery, logs:StartLiveTail]
+                Resource: "*"
+
+  Reports:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "scan-wordmates-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-after-a-year
+            Status: Enabled
+            Prefix: reports/
+            ExpirationInDays: 365
+
+  ReportsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Reports
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OnlyEncryptedConnections
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt Reports.Arn, !Sub "${Reports.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  Topic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: scan-wordmates
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref Email
+
+  ReadReports:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: scan-wordmates-read
+      Users: [!Ref DeployUser]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt Reports.Arn
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub "${Reports.Arn}/reports/*"
+
+  Analyzer:
+    Type: AWS::AccessAnalyzer::Analyzer
+    Condition: UseAccessAnalyzer
+    Properties:
+      AnalyzerName: scan-wordmates
+      Type: ACCOUNT # the free kind: finds what can be reached from outside the account
+      ArchiveRules:
+        # GitHub's access to the role above is intended. Anyone else's would still be reported.
+        - RuleName: scan-role
+          Filter:
+            - Property: resource
+              Eq: [!GetAtt Role.Arn]
+            - Property: principal.Federated
+              Eq: [!Ref GitHub]
+
+Outputs:
+  RoleArn:
+    Description: Save this on GitHub as the secret AWS_SCAN_ROLE_ARN
+    Value: !GetAtt Role.Arn
