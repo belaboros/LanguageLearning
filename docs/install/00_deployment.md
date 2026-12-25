@@ -249,16 +249,16 @@ Some files aren't on GitHub. The most important one is `terraform/terraform.tfst
 In the `LanguageLearning` folder:
 
 ```sh
-script/00_backupGitHub.sh
-script/01_backupAws.sh
+script/10_backupGitHub.sh
+script/11_backupAws.sh
 ```
 
 | Script | What it saves | When to run it |
 |---|---|---|
-| [`00_backupGitHub.sh`](../../script/00_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `backup-<time>-git.zip.enc` | After each `terraform apply` or change of settings |
-| [`01_backupAws.sh`](../../script/01_backupAws.sh) | The players, points and lists of the hosted app, in `backup-<time>-aws.zip.enc`. It signs you in with `aws login` first. | Regularly, once people use the app |
+| [`10_backupGitHub.sh`](../../script/10_backupGitHub.sh) | The Terraform state, `terraform.tfvars`, `.env` and `data/db.json`, if they exist, in `backup-<time>-git.zip.enc` | After each `terraform apply` or change of settings |
+| [`11_backupAws.sh`](../../script/11_backupAws.sh) | The players, points and lists of the hosted app, in `backup-<time>-aws.zip.enc`. It signs you in with `aws login` first. | Regularly, once people use the app |
 
-The backups go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/00_backupGitHub.sh ~/Backups`.
+The backups go into the folder that contains `LanguageLearning`. To choose another one, name it: `script/10_backupGitHub.sh ~/Backups`.
 
 Each script asks for a password and encrypts the backup with it. **Keep the password in your password manager.** Without it, nobody can open the backup, including you. Delete older backups that end in `.zip`, because they aren't encrypted.
 
@@ -286,10 +286,10 @@ If the emergency stop is new for you, also do sections [6.6](#66-confirm-the-ala
 In the `LanguageLearning` folder, run:
 
 ```sh
-script/10_redeploy.sh
+script/00_redeploy.sh
 ```
 
-[The script](../../script/10_redeploy.sh) runs the commands below, waits for a key after each one, and stops if one fails. You can also run them yourself:
+[The script](../../script/00_redeploy.sh) runs the commands below, waits for a key after each one, and stops if one fails. You can also run them yourself:
 
 ```sh
 git fetch

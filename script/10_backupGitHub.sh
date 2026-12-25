@@ -2,7 +2,7 @@
 #
 # Backs up the files of this folder that Git ignores, so they aren't on GitHub.
 #
-#   script/00_backupGitHub.sh [TARGET_DIR]
+#   script/10_backupGitHub.sh [TARGET_DIR]
 #
 # Creates backup-YYYYMMDDHHMMSS-git.zip.enc in TARGET_DIR, which is the folder that
 # contains the repository unless you name another one.
