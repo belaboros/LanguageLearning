@@ -34,6 +34,14 @@ const isLeftOut = ({ metadata, resources }) => {
   // The name is the last part of an ARN, such as arn:aws:iam::1:policy/name
   return notForUs.has(metadata.event_code) || (resources?.length > 0 && resources.every((r) => names.includes(r.uid.split(/[:/]/).pop())));
 };
+// Access from outside the account that is intended: GitHub may use this role, see stop-app.yaml.
+// Anyone else's access to it is still reported. The scan's own role has such a rule in aws-scan.yaml.
+const isIntendedAccess = ({ isPublic, resource, action, principal }) =>
+  !isPublic &&
+  /^arn:[^:]+:iam::\d+:role\/stop-wordmates$/.test(resource) &&
+  action?.join() === 'sts:AssumeRoleWithWebIdentity' &&
+  Object.keys(principal ?? {}).join() === 'Federated' &&
+  principal.Federated.endsWith(':oidc-provider/token.actions.githubusercontent.com');
 // If the scan can't see these, "no problems" would mean nothing.
 const EXPECTED = { storage: 'wordmates-data-', function: 'wordmates-app' };
 
@@ -48,7 +56,7 @@ export function report({ prowler, access, last, file }) {
     .map(([what]) => what);
 
   const findings = [
-    ...(access ?? []).map((f) => ({
+    ...(access ?? []).filter((f) => !isIntendedAccess(f)).map((f) => ({
       id: `access ${f.id}`,
       text: `${f.isPublic ? 'PUBLIC' : 'OUTSIDE ACCESS'}: ${f.resource} (${(f.action ?? []).join(', ')})`,
     })),

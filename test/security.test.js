@@ -58,3 +58,29 @@ test('the scan email leaves out accepted findings only for the named resources',
   });
   assert.deepEqual(ids, ['arn:aws:iam::1:policy/other', 'arn:aws:sns:eu-central-1:1:wordmates-stop']);
 });
+
+test('the scan email leaves out only GitHub\'s access to the emergency stop role', () => {
+  const github = 'arn:aws:iam::1:oidc-provider/token.actions.githubusercontent.com';
+  const intended = {
+    id: 'intended',
+    isPublic: false,
+    resource: 'arn:aws:iam::1:role/stop-wordmates',
+    action: ['sts:AssumeRoleWithWebIdentity'],
+    principal: { Federated: github },
+  };
+  const { ids } = report({
+    prowler: [finding('a', 'High', 'PASS')],
+    access: [
+      intended,
+      { ...intended, id: 'public', isPublic: true },
+      { ...intended, id: 'other role', resource: 'arn:aws:iam::1:role/other' },
+      { ...intended, id: 'other action', action: ['sts:AssumeRole'] },
+      { ...intended, id: 'other account', principal: { AWS: '2' } },
+      { ...intended, id: 'other provider', principal: { Federated: 'accounts.google.com' } },
+      { ...intended, id: 'unknown', principal: undefined },
+    ],
+    last: [],
+    file,
+  });
+  assert.deepEqual(ids, ['public', 'other role', 'other action', 'other account', 'other provider', 'unknown'].map((id) => `access ${id}`));
+});
